@@ -124,7 +124,7 @@ function parsePgn(pgn) {
   };
 }
 
-export function importPgn(input, text, progress = () => {}) {
+export function importPgn(input, text, progress = () => {}, accepted) {
   const selected = accounts(input);
   if (selected.length !== 1) throw new Error('Enter just one username for a PGN file.');
   const user = selected[0].name.toLowerCase();
@@ -134,6 +134,7 @@ export function importPgn(input, text, progress = () => {}) {
   for (const record of records) {
     const game = parsePgn(record);
     if (!game || !addGame(games, game, user)) continue;
+    accepted?.push({ key: selected[0].key, game });
     progress({ provider: 'PGN', stage: 'Reading games', completed: ++completed, total: records.length });
     if (completed === maxGames) break;
   }
@@ -215,7 +216,7 @@ function repertoireForColor(games, color) {
   return all;
 }
 
-export async function importGames(input, signal, progress = () => {}) {
+export async function importGames(input, signal, progress = () => {}, records) {
   const games = { white: [], black: [] };
   const selected = accounts(input);
   let total = 0;
@@ -227,7 +228,7 @@ export async function importGames(input, signal, progress = () => {}) {
     total += account.limit;
   }
   let completed = 0;
-  for (const { provider, name, load, limit } of selected) {
+  for (const { key, provider, name, load, limit } of selected) {
     const user = name.toLowerCase();
     let count = 0;
     const report = stage => progress({ provider, stage, completed, total });
@@ -236,6 +237,7 @@ export async function importGames(input, signal, progress = () => {}) {
       for await (const game of load(user, signal, limit, report)) {
         signal?.throwIfAborted();
         if (!addGame(games, game, user)) continue;
+        records?.push({ key, game });
         completed++;
         count++;
         report('Reading games');
@@ -247,6 +249,20 @@ export async function importGames(input, signal, progress = () => {}) {
     if (!count) throw new Error(provider + ' returned no usable standard games for ' + name + '.');
   }
   progress({ stage: 'Building your opening tree', completed, total });
+  return repertoire(games, selected);
+}
+
+export function restoreGames({ input, records }) {
+  const selected = accounts(input);
+  const remaining = new Map(selected.map(({ key }) => [key, maxGames]));
+  const games = { white: [], black: [] };
+  if (!Array.isArray(records) || !records.length) throw new Error('Missing games.');
+  for (const { key, game } of records) {
+    const account = selected.find(a => a.key === key);
+    if (!account || !remaining.get(key) || !['white', 'black', 'draw'].includes(game.winner)
+        || !addGame(games, game, account.name.toLowerCase())) throw new Error('Invalid saved game.');
+    remaining.set(key, remaining.get(key) - 1);
+  }
   return repertoire(games, selected);
 }
 

@@ -1,4 +1,4 @@
-import { checkProfiles, importGames, importPgn } from './import.mjs';
+import { checkProfiles, importGames, importPgn, restoreGames } from './import.mjs';
 
 self.onmessage = async ({ data: { checking, input, file } }) => {
   const signal = AbortSignal.timeout(checking ? 30000 : 900000);
@@ -11,9 +11,12 @@ self.onmessage = async ({ data: { checking, input, file } }) => {
   }
   try {
     let result;
-    if (file) result = await importPgn(input, await file.text(), report);
+    const records = PREVIEW && !checking && !input.savedGames ? [] : undefined;
+    if (PREVIEW && input.savedGames) result = restoreGames(input.savedGames);
+    else if (file) result = await importPgn(input, await file.text(), report, records);
     else if (checking) result = await checkProfiles(input, signal);
-    else result = await importGames(input, signal, report);
+    else result = await importGames(input, signal, report, records);
+    if (records) result.savedGames = { input, records };
     self.postMessage({ result });
   } catch (error) {
     self.postMessage({ error: error.message });

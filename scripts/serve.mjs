@@ -4,7 +4,7 @@ import { siteFiles } from './site.mjs';
 
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.txt': 'text/plain' };
 const port = Number(process.env.PORT ?? 8080);
-const files = await siteFiles();
+const files = await siteFiles({ preview: true });
 const server = createServer((request, response) => {
   const path = request.url.split('?')[0];
   const name = path === '/' || path === '/code.html' ? 'index.html' : path.slice(1);

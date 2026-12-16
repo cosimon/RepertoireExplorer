@@ -12,7 +12,7 @@ const root = new URL('../', import.meta.url);
 const ground = 'node_modules/@lichess-org/chessground/';
 
 // Keep the preview and Pages artifact on the same explicit list of public files.
-export async function siteFiles() {
+export async function siteFiles({ preview = false } = {}) {
   // Keep the inline theme for the standalone demo, but ship precompiled CSS.
   const html = await readFile(new URL('code.html', root), 'utf8');
   const theme = html.match(/<script src="https:\/\/cdn\.tailwindcss\.com[^"]*"><\/script>\s*<script id="tailwind-config">([\s\S]*?)<\/script>/);
@@ -30,6 +30,7 @@ export async function siteFiles() {
     format: 'esm',
     bundle: true,
     platform: 'browser',
+    define: { PREVIEW: String(preview) },
     write: false,
   });
   const files = new Map([
@@ -37,6 +38,10 @@ export async function siteFiles() {
     ['site.css', css],
   ]);
   for (const file of bundles.outputFiles) files.set(basename(file.path), file.contents);
+  if (preview) {
+    files.set('preview.js', await readFile(new URL('scripts/preview.js', root)));
+    files.set('index.html', files.get('index.html').replace('</body>', '<script src="./preview.js"></script></body>'));
+  }
   for (const [name, path] of Object.entries({
     'stockfish.js': 'node_modules/stockfish/bin/stockfish-19-lite-single.js',
     'stockfish.wasm': 'node_modules/stockfish/bin/stockfish-19-lite-single.wasm',

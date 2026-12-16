@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkProfiles, importGames, importPgn } from '../import.mjs';
+import { checkProfiles, importGames, importPgn, restoreGames } from '../import.mjs';
 
 const lichessGame = {
   variant: 'standard', players: { white: { user: { id: 'alice' } }, black: {} },
@@ -24,7 +24,14 @@ test('both providers merge by side, with personal outcomes and legal opening pos
     return new Response([lichessGame, { ...lichessGame, moves: 'e4 illegal' },
       { ...lichessGame, variant: 'atomic' }].map(g => JSON.stringify(g)).join('\n') + '\n');
   });
-  const result = await importGames({ liUser: 'alice', ccUser: 'Alice' });
+  const input = { liUser: 'alice', ccUser: 'Alice' };
+  const records = [];
+  const result = await importGames(input, undefined, undefined, records);
+  assert.deepEqual(records.map(r => r.key), ['cc', 'cc', 'li']);
+  assert.equal(records[2].game.moves, lichessGame.moves);
+  assert.deepEqual(restoreGames(structuredClone({ input, records })), result);
+  assert.throws(() => restoreGames({ input, records: [] }));
+  assert.throws(() => restoreGames({ input, records: [{ key: 'li', game: { winner: 'white', moves: 'illegal', white: 'alice' } }] }));
   assert.equal(mock.mock.callCount(), 3);
   const white = result.white.nodes;
   assert.equal(white[0].games, 2);

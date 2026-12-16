@@ -2228,6 +2228,17 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }).finally(() => worker.terminate());
     }
 
+    let afterImport;
+    function applyRepertoire(next) {
+      repertoire = next;
+      startScan(next);
+      document.getElementById('player-name').textContent = next.player;
+      document.getElementById('player-elo').hidden = true;
+      const color = next[state.color].nodes[0].games ? state.color : (next.white.nodes[0].games ? 'white' : 'black');
+      document.querySelector('.color-tab[data-color="' + color + '"]').click();
+      document.querySelector('[data-lens="frequency"]').click();
+    }
+
     document.getElementById('sync-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (pendingImport || !localHelp.hidden) return;
@@ -2251,13 +2262,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const next = await runSync(checking, input, file, controller.signal);
         if (controller.signal.aborted) return;
         if (checking) return showProfiles(next);
-        repertoire = next;
-        startScan(next);
-        document.getElementById('player-name').textContent = next.player;
-        document.getElementById('player-elo').hidden = true;
-        const color = next[state.color].nodes[0].games ? state.color : (next.white.nodes[0].games ? 'white' : 'black');
-        document.querySelector('.color-tab[data-color="' + color + '"]').click();
-        document.querySelector('[data-lens="frequency"]').click();
+        applyRepertoire(next);
+        afterImport?.(next);
         closeSyncModal();
       } catch (error) {
         if (controller.signal.aborted) return;

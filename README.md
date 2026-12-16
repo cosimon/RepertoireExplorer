@@ -11,7 +11,7 @@ npm ci
 node scripts/serve.mjs
 ```
 
-Open [the explorer](http://127.0.0.1:8080/) and restart the preview after editing source files. Set the `PORT` environment variable to change the port. Stop the server with Ctrl+C. The preview and published site use the same static files. Google Fonts and Material Symbols load over the network.
+Open [the explorer](http://127.0.0.1:8080/) and restart the preview after editing source files. Set the `PORT` environment variable to change the port. Stop the server with Ctrl+C. Google Fonts and Material Symbols load over the network.
 
 ## Import your games
 
@@ -19,7 +19,15 @@ Choose **Sync Games**, enter either or both usernames and select **Check Profile
 
 To import without contacting a game provider, enter one username, choose a **PGN file** in Sync Games and select **Import PGN**. Use an unannotated standard game export from Chess.com or Lichess with Event, White, Black and Result headers. The file stays on the device. The importer takes the first 5,000 matching games in file order and skips games with variations, custom starting positions or unfinished results.
 
-Each import replaces the session's repertoire. Refresh to restore the sample. No games are saved to disk. If either provider fails, the previous tree stays intact.
+Each successful import replaces the repertoire. Cancelling or failing either provider leaves the previous games intact. On GitHub Pages, refreshing restores the sample.
+
+### Local preview storage
+
+The loopback preview saves the latest successful sync or PGN import in IndexedDB. It keeps the account, players, result and full move list for each accepted game. Reloading rebuilds the opening trees without contacting the providers and starts a fresh Stockfish scan. Large imports can take a while to reappear. The original PGN file, annotations, clocks and engine scores are excluded.
+
+The preview uses localStorage for the selected color, opening and move, board orientation, filters, focus, palette, lens, layout, camera, orbit, deep analysis, usernames and recent-game sliders. Check Profiles again to see the saved counts, capped at the current totals. The file picker stays empty.
+
+Use the same browser profile, address and port to restore your data. Other apps served from that origin can access it. Clear site data for that address to remove games and preferences. Private browsing, blocked storage or browser eviction can prevent restoration. Keep original exports separately. Browser data stays outside Git and the Pages build.
 
 The slider defaults to 100 games or the profile count, whichever is lower. Each sync supports up to 5,000 games per account. Lichess reports the overall profile count. Chess.com shows the sum of bullet, blitz, rapid and daily records. Actual imports can be smaller when history includes variants, incomplete games or unsupported positions. Max Depth defaults to 20 half-moves (10 full moves). The importer groups the first 20 half-moves of standard games and measures results from your perspective. Imported trees omit ratings and performance estimates.
 
@@ -41,7 +49,7 @@ Use **Opening** to switch between the most frequent opening families for the cur
 
 The most-played continuation grows straight up at each fork. Variations spiral around each vertical line at the golden angle (about 137.5°), with more space reserved for larger subtrees. Drag horizontally to orbit, vertically to change elevation, Shift-drag to pan and scroll to zoom. A manual drag stops automatic rotation. Reset the camera to return to the straight-on view. Select a move or its label to inspect it. When space is tight, the selected line gets priority.
 
-Under **Palette**, use **Branch spread** for horizontal and front-to-back spacing and **Level spacing** for the distance between half-moves. Increase **Repulsion** to separate nearby lines or **Gravity** to bring displaced lines back toward their planned positions. Forces move each vertical line as a unit and preserve its height. The sliders update the tree live and keep their values across openings until refresh. The rings beneath Start are visual guides only.
+Under **Palette**, use **Branch spread** for horizontal and front-to-back spacing and **Level spacing** for the distance between half-moves. Increase **Repulsion** to separate nearby lines or **Gravity** to bring displaced lines back toward their planned positions. Forces move each vertical line as a unit and preserve its height. The sliders update the tree live and keep their values across openings. The rings beneath Start are visual guides only.
 
 **Minimum games** defaults to 4 and hides lines played fewer times in the current opening and color. If a selected move disappears, the board returns to its nearest visible ancestor. Set the slider to 1 to include every recorded line within the depth limit.
 
