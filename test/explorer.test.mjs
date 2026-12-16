@@ -23,6 +23,100 @@ assert.ok(boundary > 0, 'Update the model extraction boundary after moving canva
 const model = runInNewContext(app.slice(0, boundary) + '\n' +
   '({state, getActiveDataset, getPathToNode, getChildren, passesFilters, parseFenBoard, sampleOpenings, growTree, projectTree, nodeRadius, repel, relaxTree})');
 
+test('tree filters default to four games and twenty half-moves', () => {
+  assert.equal(model.state.minGames, 4);
+  assert.equal(model.state.maxDepth, 20);
+  assert.match(html, /id="min-games"[^>]*value="4"/);
+  assert.match(html, /id="depth-slider"[^>]*value="20"/);
+});
+
+test('scatter plot uses player results, engine overrides and symmetric scores', () => {
+  const view = runInNewContext(app.slice(0, boundary) + `
+    scan = { results: new Map([['known', { pawns: 0.5 }]]) };
+    ({state, repertoire, matrixPoint, matrixX, deep() {
+      analysis = { results: new Map([['known', { pawns: -1 }]]) };
+    }});
+  `);
+  const node = { fen: 'known', winRate: 55, drawRate: 15 };
+  const white = view.matrixPoint(node);
+  assert.equal(white.wins, 55);
+  assert.ok(white.x > view.matrixX(0));
+  view.state.color = 'black';
+  const black = view.matrixPoint(node);
+  assert.equal(black.wins, 30);
+  assert.equal(black.x + white.x, 2 * view.matrixX(0));
+  view.repertoire.imported = true;
+  view.state.boardFlipped = true;
+  assert.equal(view.matrixPoint(node).wins, 55);
+  assert.equal(view.matrixPoint(node).score, -0.5);
+  view.deep();
+  assert.equal(view.matrixPoint(node).score, 1);
+  assert.ok(view.matrixX(100) < view.matrixPoint({fen: 'pending', eval: '+0.25'}).x);
+});
+
+test('scatter clicks find the nearest point and cycle through overlapping moves', () => {
+  const hit = runInNewContext(app.slice(0, boundary) + '\nmatrixHit');
+  const points = [10, 10, 11, 30].map((x, id) => ({ x, y: 50, node: { id } }));
+  assert.equal(hit(points, 11, 50), points[2]);
+  for (let i = 0; i < 3; i++) assert.equal(hit(points, 10, 50, i), points[(i + 1) % 3]);
+  assert.equal(hit(points, 10, 80), undefined);
+});
+
+test('ground ticks rotate with the tree and point along projected radii', () => {
+  const lines = [];
+  let start;
+  const ctx = {
+    save() {}, restore() {}, stroke() {}, fill() {}, arc() {}, closePath() {},
+    beginPath() { start = null; },
+    moveTo(x, y) { start = [x, y]; },
+    lineTo(x, y) { if (start) lines.push([...start, x, y]); },
+  };
+  const state = { zoom: 1.2, panX: 30, panY: -10, pitch: 0.45, yaw: 0 };
+  const tree = { radius: 200, height: 400, rise: 360 };
+  const draw = runInNewContext(app.slice(app.indexOf('const groundRings'), app.indexOf('let cachedTree')) +
+    '\ndrawGround', { ctx, state, projectTree: model.projectTree });
+  draw(tree, 900, 600);
+  const initial = lines.splice(0);
+  state.yaw = 1.3;
+  draw(tree, 900, 600);
+  assert.notDeepEqual(lines, initial);
+  const [inner, outer] = model.projectTree(tree, 900, 600, state, [
+    { x: 57.5, y: -8, z: 0 }, { x: 62.5, y: -8, z: 0 },
+  ]);
+  assert.deepEqual(lines[0], [inner.sx, inner.sy, outer.sx, outer.sy]);
+  assert.equal(lines.length, 40);
+  const [center] = model.projectTree(tree, 900, 600, state, [{ x: 0, y: -8, z: 0 }]);
+  for (const [x, y, u, v] of lines) {
+    const cross = (x - center.sx) * (v - y) - (y - center.sy) * (u - x);
+    assert.ok(Math.abs(cross) < 1e-8);
+  }
+});
+
+test('synced outlines favor the repertoire side, independent of board orientation', () => {
+  const view = runInNewContext(app.slice(0, boundary) + `
+    repertoire.imported = true;
+    scan = { results: new Map([['known', { pawns: 0.5 }]]) };
+    ({state, color: fen => outlineColor(treeScore({fen}), GRAPH_PALETTES.magma),
+      pal: GRAPH_PALETTES.magma, outlineColor});
+  `);
+  assert.equal(view.color('pending'), null);
+  assert.equal(view.color('known'), view.pal.evalGood);
+  view.state.boardFlipped = true;
+  assert.equal(view.color('known'), view.pal.evalGood);
+  view.state.color = 'black';
+  assert.equal(view.color('known'), view.pal.evalBad);
+  assert.equal(view.outlineColor(0, view.pal), view.pal.evalEven);
+});
+
+test('right panel explains scores, forced mates and finished games', () => {
+  const verdict = runInNewContext(app.slice(0, boundary) + '\nengineVerdict');
+  assert.equal(verdict({ depth: 5, label: '+0.45', pawns: 0.45 }), 'White is better');
+  assert.equal(verdict({ depth: 4, label: '-0.60', pawns: -0.6 }), 'Black is better');
+  assert.equal(verdict({ depth: 6, label: '0.00', pawns: 0 }), 'Roughly equal');
+  assert.equal(verdict({ depth: 3, label: '-M2', pawns: -100 }), 'Black mates in 2');
+  assert.equal(verdict({ label: '½–½', line: 'Draw' }), 'Draw');
+});
+
 test('node radii distinguish rare and frequent moves across zoom levels', () => {
   const { nodeRadius } = model;
   for (const scale of [0.24, 1, 3]) {

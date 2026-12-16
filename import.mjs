@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 import book from './openings.json' with { type: 'json' };
 
 const maxGames = 5000;
-const depth = 8;
+const depth = 20;
 
 async function request(url, signal, accept = 'application/json') {
   let response;
@@ -160,7 +160,7 @@ function opening(moves) {
     let move;
     try { move = board.move(san, { strict: true }); }
     catch { return null; }
-    const entry = book[positionKey(move.after)] ?? line.at(-1)?.entry;
+    const entry = (line.length < 8 ? book[positionKey(move.after)] : undefined) ?? line.at(-1)?.entry;
     line.push({ san: move.san, fen: move.after, lastMove: [move.from, move.to], entry });
   }
   return line;

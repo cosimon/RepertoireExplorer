@@ -1,4 +1,4 @@
-name: Publish ArborChess
+name: Publish Repertoire Explorer
 on:
   push:
     branches: [main]

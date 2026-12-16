@@ -13,10 +13,10 @@ const server = createServer((request, response) => {
     return;
   }
   response.writeHead(200, {
-    'Content-Type': types[extname(name)] + '; charset=utf-8',
+    'Content-Type': extname(name) === '.wasm' ? 'application/wasm' : types[extname(name)] + '; charset=utf-8',
     'Cache-Control': 'no-store',
   }).end(files.get(name));
 });
 server.listen(port, '127.0.0.1', () => {
-  console.log('ArborChess at http://127.0.0.1:' + server.address().port);
+  console.log('Repertoire Explorer at http://127.0.0.1:' + server.address().port);
 });

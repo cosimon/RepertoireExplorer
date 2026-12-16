@@ -1,4 +1,4 @@
-# ArborChess
+# Repertoire Explorer
 
 Explore your own chess openings as a branching 3D tree. Selecting a move updates the board, notation, statistics and continuations. My Repertoire separates your games as White and Black.
 
@@ -21,7 +21,19 @@ To import without contacting a game provider, enter one username, choose a **PGN
 
 Each import replaces the session's repertoire. Refresh to restore the sample. No games are saved to disk. If either provider fails, the previous tree stays intact.
 
-The slider defaults to 100 games or the profile count, whichever is lower. Each sync supports up to 5,000 games per account. Lichess reports the overall profile count. Chess.com shows the sum of bullet, blitz, rapid and daily records. Actual imports can be smaller when history includes variants, incomplete games or unsupported positions. It groups the first eight half-moves of standard games and measures results from your perspective. Imported trees omit engine analysis, ratings and performance estimates.
+The slider defaults to 100 games or the profile count, whichever is lower. Each sync supports up to 5,000 games per account. Lichess reports the overall profile count. Chess.com shows the sum of bullet, blitz, rapid and daily records. Actual imports can be smaller when history includes variants, incomplete games or unsupported positions. Max Depth defaults to 20 half-moves (10 full moves). The importer groups the first 20 half-moves of standard games and measures results from your perspective. Imported trees omit ratings and performance estimates.
+
+## Analyze locally
+
+Choose **Analyze locally** below the board for deeper analysis with [Stockfish 19 Lite](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) in a single-threaded WebAssembly worker. The preview and Pages build serve the engine themselves. Positions stay in your browser. After updating an existing checkout, run `npm ci` and restart the preview.
+
+The Stockfish card below the board automatically shows the selected position’s quick score, assessment, depth and best line after sync. With deeper analysis on, each selection searches to depth 15 or three seconds, whichever comes first. The first move in the displayed line is the recommended move for the side to play. Positive scores favor White, negative scores favor Black, and +M3 means White can force mate in three. Flipping the board leaves scores unchanged.
+
+When the served demo loads and after each successful sync or PGN import, a background worker evaluates each distinct FEN in both trees, including hidden branches. The quick search stops at depth 6 or 1,500 search nodes. The counter above the tree tracks progress. Large imports can take time, and shallow scores are approximate.
+
+Outlines show the evaluation from your repertoire side. The palette legend marks better (+0.22 pawns or higher), even, and worse (−0.15 or lower). Pending positions have muted outlines. The engine card keeps White’s perspective. **Analyze locally** overrides quick scores with deeper results for visited positions. **Turn off** clears the deeper results and keeps the quick scores until the next import or refresh.
+
+The graph below the board plots every drawn node from your side. The horizontal axis shows Stockfish scores in pawns, with more space near zero. The vertical axis shows your win rate. **Prune** marks negative scores. **Study** marks favorable positions where you win fewer than half your games. Unscored moves appear in the **?** column. Hover for details or click to highlight the move in the tree. Click again to cycle through overlapping moves. Opening the HTML file directly uses sample scores.
 
 ## Explore an opening
 
@@ -31,7 +43,7 @@ The most-played continuation grows straight up at each fork. Variations spiral a
 
 Under **Palette**, use **Branch spread** for horizontal and front-to-back spacing and **Level spacing** for the distance between half-moves. Increase **Repulsion** to separate nearby lines or **Gravity** to bring displaced lines back toward their planned positions. Forces move each vertical line as a unit and preserve its height. The sliders update the tree live and keep their values across openings until refresh. The rings beneath Start are visual guides only.
 
-Set **Minimum games** to hide lines played fewer times than the selected count. For example, 5 keeps lines played at least five times in the current opening and color. If a selected move disappears, the board returns to its nearest visible ancestor. Set the slider back to 1 to include every recorded line within the depth limit.
+**Minimum games** defaults to 4 and hides lines played fewer times in the current opening and color. If a selected move disappears, the board returns to its nearest visible ancestor. Set the slider to 1 to include every recorded line within the depth limit.
 
 For imports, `openings.json` contains 1,764 positions derived from the [Lichess opening database](https://github.com/lichess-org/chess-openings) (CC0). The importer matches board position, side to move, castling and en passant rights after each half-move through ply eight. Each game belongs to the last recognized opening family or falls back to its first move. The demo uses predefined branches because only aggregate counts are available.
 
@@ -39,4 +51,4 @@ For imports, `openings.json` contains 1,764 positions derived from the [Lichess 
 
 Run `node --test` from the repository root. The offline suite checks script syntax, literal DOM references, tree structure, navigation, FEN board dimensions and mocked imports. Rendering and live API checks are separate.
 
-For UI changes, exercise the [manual checks](AGENTS.md#browser-checks). See the [initial code review](REVIEW.md) for known issues and the [design system](arborchess_design_system.md) for visual guidance.
+For UI changes, exercise the [manual checks](AGENTS.md#browser-checks). See the [initial code review](REVIEW.md) for known issues and the [design system](repertoire_explorer_design_system.md) for visual guidance.

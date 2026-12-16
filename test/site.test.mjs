@@ -6,6 +6,9 @@ import { siteFiles } from '../scripts/site.mjs';
 test('Pages assets resolve below the repository path and the bundled worker imports locally', async () => {
   const files = await siteFiles();
   const html = files.get('index.html');
+  assert.ok(files.get('stockfish.js').length);
+  assert.ok(WebAssembly.validate(files.get('stockfish.wasm')));
+  assert.match(files.get('stockfish-license.txt').toString(), /GNU GENERAL PUBLIC LICENSE/);
   assert.doesNotMatch(html, /node_modules|cdn\.tailwindcss\.com|\/api\/(profiles|import)/);
   assert.match(files.get('site.css'), /\.text-primary\s*\{/);
   const base = new URL('https://example.github.io/ChessRepertoire/');

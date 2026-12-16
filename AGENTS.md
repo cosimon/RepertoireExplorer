@@ -1,10 +1,10 @@
-# Working on ArborChess
+# Working on Repertoire Explorer
 
 These instructions apply throughout the repository. Read [README.md](README.md) for setup and [REVIEW.md](REVIEW.md) for the initial limitations. Check `git status --short` before editing and preserve unrelated changes.
 
 ## Where to work
 
-- `code.html` is the browser entry point. Its head defines the Tailwind theme and CSS. Consult `arborchess_design_system.md` before changing visual tokens. Keep edits focused to avoid reformatting the inline SVGs or entire datasets.
+- `code.html` is the browser entry point. Its head defines the Tailwind theme and CSS. Consult `repertoire_explorer_design_system.md` before changing visual tokens. Keep edits focused to avoid reformatting the inline SVGs or entire datasets.
 - The final script defines `repertoire`, palettes, mutable `state`, tree helpers, board and inspector rendering, canvas projection, input handlers and sync. Search by function name. The tree uses a 2D canvas with custom projection.
 - `renderInspector()` also renders the board. `draw3DTree()` refreshes projected nodes used for hit testing. Selection changes should update both views through `selectNode()`. Redraw only the canvas for camera movement.
 - `scripts/site.mjs` prepares the static files for both the loopback preview (`scripts/serve.mjs`) and the GitHub Pages build (`scripts/build.mjs`). `sync-worker.mjs` runs `import.mjs` in the browser for public game requests and local PGN imports. Keep asset paths relative, and update `test/site.test.mjs` and the script extraction in `test/explorer.test.mjs` when moving files.

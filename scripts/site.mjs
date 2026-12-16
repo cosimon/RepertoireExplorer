@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
 import { readFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import postcss from 'postcss';
@@ -22,19 +23,24 @@ export async function siteFiles() {
     content: [{ raw: html, extension: 'html' }],
     plugins: [forms, containers],
   })]).process('@tailwind base; @tailwind components; @tailwind utilities;', { from: undefined });
-  const worker = await build({
+  const bundles = await build({
     absWorkingDir: fileURLToPath(root),
-    entryPoints: ['sync-worker.mjs'],
+    entryPoints: ['sync-worker.mjs', 'analysis.mjs'],
+    outdir: 'dist',
+    format: 'esm',
     bundle: true,
     platform: 'browser',
     write: false,
   });
   const files = new Map([
-    ['sync-worker.js', worker.outputFiles[0].contents],
     ['index.html', html.replace(theme[0], '<link rel="stylesheet" href="./site.css">')],
     ['site.css', css],
   ]);
+  for (const file of bundles.outputFiles) files.set(basename(file.path), file.contents);
   for (const [name, path] of Object.entries({
+    'stockfish.js': 'node_modules/stockfish/bin/stockfish-19-lite-single.js',
+    'stockfish.wasm': 'node_modules/stockfish/bin/stockfish-19-lite-single.wasm',
+    'stockfish-license.txt': 'node_modules/stockfish/Copying.txt',
     'chessground.min.js': ground + 'dist/chessground.min.js',
     'chessground.base.css': ground + 'assets/chessground.base.css',
     'chessground-license.txt': ground + 'LICENSE',

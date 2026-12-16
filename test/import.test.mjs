@@ -4,7 +4,7 @@ import { checkProfiles, importGames, importPgn } from '../import.mjs';
 
 const lichessGame = {
   variant: 'standard', players: { white: { user: { id: 'alice' } }, black: {} },
-  moves: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O', winner: 'white',
+  moves: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Nb8 d4 Nbd7 c4', winner: 'white',
 };
 const chessGame = {
   rules: 'chess', white: { username: 'Bob' }, black: { username: 'Alice' },
@@ -32,7 +32,8 @@ test('both providers merge by side, with personal outcomes and legal opening pos
   assert.equal(white[1].winRate, 50);
   assert.equal(white[1].drawRate, 50);
   assert.equal(white.filter(n => n.parent === white[1].id).length, 2);
-  assert.equal(Math.max(...white.map(n => n.ply)), 8);
+  assert.equal(Math.max(...white.map(n => n.ply)), 20);
+  assert.equal(white.find(n => n.ply === 20).move, '10... Nbd7');
   const black = result.black.nodes;
   assert.equal(black[0].games, 1);
   assert.equal(black[2].winRate, 100);

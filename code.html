@@ -2,7 +2,7 @@
   <meta charset="UTF-8">
   <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ArborChess — 3D Opening Repertoire Explorer</title>
+  <title>Repertoire Explorer</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
 globalThis.tailwind = globalThis.tailwind || {};
@@ -164,7 +164,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_tree</span>
           </div>
           <div class="flex flex-col">
-            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface leading-none">ArborChess</span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface leading-none">Repertoire Explorer</span>
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline">3D Repertoire Topology</span>
           </div>
         </div>
@@ -259,6 +259,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <button type="button" data-palette="ivory" aria-pressed="false" class="palette-btn px-gutter-xs py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change">Ivory</button>
               </div>
             </div>
+            <div id="outline-legend" hidden class="flex flex-wrap items-center gap-gutter-sm font-label text-label-sm text-on-surface-variant">
+              <span>Outlines</span>
+              <span id="outline-good">Better for you</span>
+              <span id="outline-even">Even</span>
+              <span id="outline-bad">Worse for you</span>
+              <span id="scan-status" class="font-mono text-outline"></span>
+            </div>
             <div id="force-controls" class="font-label">
               <label title="Push nearby moves apart. The force fades rapidly with distance.">
                 Repulsion
@@ -282,8 +289,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </label>
               <label class="line-filter" title="Show a move only when at least this many games followed its exact line.">
                 Minimum games
-                <input type="range" id="min-games" min="1" step="1" value="1" aria-label="Minimum games per line">
-                <output for="min-games" id="min-games-value" class="font-mono">1</output>
+                <input type="range" id="min-games" min="1" step="1" value="4" aria-label="Minimum games per line">
+                <output for="min-games" id="min-games-value" class="font-mono">4</output>
               </label>
             </div>
           </div>
@@ -311,8 +318,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <!-- Depth Slider -->
             <div class="pt-gutter-xs border-t border-outline-variant flex items-center gap-gutter-md">
               <label for="depth-slider" data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant whitespace-nowrap">Max Depth</label>
-              <input id="depth-slider" type="range" min="2" max="8" value="7" class="w-full h-1.5 bg-surface-container-highest rounded-sm cursor-pointer">
-              <span id="depth-value" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">7</span>
+              <input id="depth-slider" type="range" min="2" max="20" value="20" class="w-full h-1.5 bg-surface-container-highest rounded-sm cursor-pointer">
+              <span id="depth-value" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">20</span>
             </div>
           </article>
 
@@ -384,6 +391,37 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
         </section>
 
+        <section aria-label="Evaluation and win rate" class="p-gutter-md rounded bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between">
+            <h3 class="font-title text-title-md text-on-surface">Your win rate</h3>
+            <span id="matrix-count" class="font-mono text-label-sm text-on-surface-variant"></span>
+          </div>
+          <canvas id="eval-win-matrix" width="720" height="470" class="block w-full rounded-sm bg-surface-container-lowest" aria-label="Stockfish evaluation from your side versus your win rate. Click a point to select its move."></canvas>
+          <div id="matrix-detail" class="font-mono text-mono-sm text-on-surface-variant">Click a point to inspect its move</div>
+        </section>
+
+        <section aria-label="Local analysis" class="p-gutter-md rounded bg-surface-container-low border border-outline-variant">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <h3 class="font-title text-title-md text-on-surface">Stockfish 19 Lite</h3>
+            <button id="engine-toggle" type="button" aria-pressed="false" class="px-gutter-md py-gutter-xs rounded-sm bg-surface-container-high border border-outline-variant text-primary font-label text-label-lg hover:bg-surface-bright">Analyze locally</button>
+          </div>
+          <div class="mt-gutter-sm flex items-center gap-gutter-md">
+            <strong id="engine-score" hidden class="font-mono text-headline-lg text-secondary tabular-nums"></strong>
+            <div>
+              <p id="engine-verdict" hidden class="font-title text-title-md text-on-surface"></p>
+              <p id="engine-status" role="status" class="text-on-surface-variant text-body-sm">Select Analyze locally to evaluate this position.</p>
+            </div>
+          </div>
+          <div id="engine-variation" hidden class="mt-gutter-sm border-t border-outline-variant pt-gutter-sm">
+            <p id="engine-turn" class="font-label text-label-sm text-outline"></p>
+            <p id="engine-line" class="font-mono text-mono-lg text-primary"></p>
+          </div>
+          <div class="mt-gutter-xs text-label-sm text-outline">
+            <a class="underline" href="./stockfish-license.txt">GPLv3</a> ·
+            <a class="underline" href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2" target="_blank" rel="noopener">Engine source</a>
+          </div>
+        </section>
+
         <!-- 3. Opening Statistics Breakdown Panel -->
         <section aria-label="Opening Statistics Breakdown" class="p-gutter-md rounded bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-sm">
           <div class="flex items-center justify-between gap-gutter-sm">
@@ -436,13 +474,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="flex items-center justify-between gap-gutter-sm">
             <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Eval × Win % Analysis</h3>
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline">Click node to inspect</span>
-          </div>
-
-          <!-- 2D Quadrant Scatter Matrix -->
-          <div class="p-gutter-xs rounded-sm bg-surface-container-lowest border border-outline-variant">
-            <svg id="eval-win-matrix" viewBox="0 0 360 120" class="w-full h-[120px] block" role="img" aria-label="Engine evaluation versus win rate scatter plot">
-              <!-- Populated dynamically by JS -->
-            </svg>
           </div>
 
           <div class="grid grid-cols-2 gap-gutter-sm">
@@ -517,7 +548,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div id="sync-options" class="flex flex-col gap-gutter-md" hidden></div>
           <p id="sync-hint" class="font-body text-body-sm text-on-surface-variant" hidden>Profile totals may include games that can’t be imported. Only standard openings through move 4 are shown. Limit of 5,000 games per account.</p>
           <progress id="sync-progress" aria-label="Games downloaded" hidden></progress>
-          <p id="sync-local" class="font-body text-body-sm text-primary" hidden>Start the local server with <code>node scripts/serve.mjs</code> and <a class="underline" href="http://127.0.0.1:8080/">open ArborChess here</a> to sync.</p>
+          <p id="sync-local" class="font-body text-body-sm text-primary" hidden>Start the local server with <code>node scripts/serve.mjs</code> and <a class="underline" href="http://127.0.0.1:8080/">open Repertoire Explorer here</a> to sync.</p>
           <p id="sync-status" role="status" data-design-text-token="body-sm" hidden class="font-body text-body-sm text-secondary"></p>
 
           <!-- Actions -->
@@ -672,8 +703,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       gravity: 18,
       branchSpread: 100,
       levelSpacing: 100,
-      minGames: 1,
-      maxDepth: 7,
+      minGames: 4,
+      maxDepth: 20,
       selectedId: 'qgd_nf6',
       hoveredId: null,
       boardFlipped: false,
@@ -828,6 +859,31 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     // =========================================================================
     // 4. ALGEBRAIC NOTATION, TELEMETRY & CONTINUATIONS
     // =========================================================================
+    let analysis, scan;
+    function evaluation(node) {
+      return analysis?.results.get(node.fen) ?? scan?.results.get(node.fen);
+    }
+    function repertoireScore(score) {
+      return repertoire.imported && state.color === 'black' ? -score : score;
+    }
+    function treeScore(node) {
+      return repertoireScore(evaluation(node)?.pawns ?? (analysis ? NaN : parseFloat(node.eval)));
+    }
+    function isBalanced(score) {
+      return score > -0.15 && score < 0.22;
+    }
+    function outlineColor(score, pal) {
+      if (!Number.isFinite(score)) return null;
+      return isBalanced(score) ? pal.evalEven : score > 0 ? pal.evalGood : pal.evalBad;
+    }
+    function engineVerdict(result) {
+      if (!result.depth) return result.line;
+      const side = result.pawns > 0 ? 'White' : 'Black';
+      if (result.label.includes('M')) return side + ' mates in ' + result.label.slice(2);
+      if (isBalanced(repertoireScore(result.pawns))) return 'Roughly equal';
+      return side + ' is better';
+    }
+
     function renderInspector() {
       const node = getNode(state.selectedId);
       const path = getPathToNode(state.selectedId);
@@ -849,12 +905,20 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         });
       }
 
-      document.getElementById('board-eval-badge').textContent = `Eval ${node.eval}`;
+      const demo = !analysis && !repertoire.imported;
+      const badge = document.getElementById('board-eval-badge');
+      const hud = document.getElementById('hud-eval');
+      badge.hidden = hud.hidden = !demo && !analysis && !scan;
+      if (analysis) analysis.select(node.fen);
+      else if (scan || scanFailed) showEngineResult(node, evaluation(node), true);
+      else {
+        badge.textContent = 'Sample ' + node.eval;
+        hud.textContent = node.eval;
+      }
 
       // HUD Card
       document.getElementById('hud-eco').textContent = node.eco;
       document.getElementById('hud-opening').textContent = node.name;
-      document.getElementById('hud-eval').textContent = node.eval;
       document.getElementById('hud-stats').textContent = `${node.games} games · ${node.winRate}% ${repertoire.imported ? 'wins' : 'White'} · ${node.drawRate}% Draw`;
       document.getElementById('hud-depth-badge').textContent = `Ply ${node.ply}`;
 
@@ -878,9 +942,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       document.getElementById('stat-opp-elo').textContent = repertoire.imported ? '—' : `${oppElo}`;
       document.getElementById('stat-perf').textContent = repertoire.imported ? '—' : `${oppElo + perfDelta}`;
 
-      document.getElementById('position-verdict-box').hidden = !!repertoire.imported;
-      document.getElementById('diagnostics').hidden = !!repertoire.imported;
-      if (!repertoire.imported) renderDiagnostics(node, ds);
+      document.getElementById('position-verdict-box').hidden = !demo;
+      document.getElementById('diagnostics').hidden = !demo;
+      document.querySelector('[data-lens="diagnostics"]').hidden = !demo;
+      document.querySelector('[data-lens="eval"]').hidden = badge.hidden;
+      if (demo) renderDiagnostics(node, ds);
 
       renderBoard(node);
       renderContinuations(node);
@@ -955,51 +1021,37 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         btn.addEventListener('click', () => selectNode(btn.getAttribute('data-diag-id')));
       });
 
-      // Render 2D Eval x Win % Analysis Scatter Matrix
-      const pal = GRAPH_PALETTES[state.graphPalette];
-      const matrixEl = document.getElementById('eval-win-matrix');
-      const evalMin = -0.35, evalMax = 0.45;
-      const winMin = 38, winMax = 70;
-      const padL = 28, padR = 12, padT = 12, padB = 18;
-      const plotW = 360 - padL - padR;
-      const plotH = 120 - padT - padB;
-      const mapX = (ev) => padL + Math.max(0, Math.min(1, (ev - evalMin) / (evalMax - evalMin))) * plotW;
-      const mapY = (wr) => padT + (1 - Math.max(0, Math.min(1, (wr - winMin) / (winMax - winMin)))) * plotH;
+    }
 
-      const zeroX = mapX(0.0);
-      const threshY = mapY(46.0);
+    // Compress large advantages symmetrically, keeping opening differences legible.
+    function matrixX(score) {
+      return Number.isFinite(score) ? 186 + 133 * score / (0.35 + Math.abs(score)) : 342;
+    }
 
-      let svgHtml = `
-        <line x1="${zeroX}" y1="${padT}" x2="${zeroX}" y2="${padT + plotH}" stroke="#534434" stroke-dasharray="3 3" stroke-width="1" />
-        <line x1="${padL}" y1="${threshY}" x2="${padL + plotW}" y2="${threshY}" stroke="#534434" stroke-dasharray="3 3" stroke-width="1" />
-        <text x="${padL + 2}" y="${padT + 9}" fill="${pal.evalBad}" font-size="8" font-family="Manrope, sans-serif" opacity="0.9">Prune</text>
-        <text x="${padL + plotW - 2}" y="${padT + 9}" fill="${pal.evalGood}" font-size="8" font-family="Manrope, sans-serif" text-anchor="end" opacity="0.9">Strong</text>
-        <text x="${padL + plotW - 2}" y="${padT + plotH - 3}" fill="${pal.study}" font-size="8" font-family="Manrope, sans-serif" text-anchor="end" opacity="0.9">Study</text>
-        <text x="${padL}" y="${116}" fill="#A08E7A" font-size="8" font-family="JetBrains Mono, monospace">-0.35</text>
-        <text x="${zeroX}" y="${116}" fill="#A08E7A" font-size="8" font-family="JetBrains Mono, monospace" text-anchor="middle">0.00</text>
-        <text x="${padL + plotW}" y="${116}" fill="#A08E7A" font-size="8" font-family="JetBrains Mono, monospace" text-anchor="end">+0.45 Eval</text>
-        <text x="${2}" y="${padT + 7}" fill="#A08E7A" font-size="8" font-family="JetBrains Mono, monospace">70%</text>
-        <text x="${2}" y="${threshY + 3}" fill="#A08E7A" font-size="8" font-family="JetBrains Mono, monospace">46%</text>
-      `;
+    function matrixPoint(node, sample = false) {
+      const black = state.color === 'black';
+      const result = evaluation(node);
+      const white = result?.pawns ?? (sample ? parseFloat(node.eval) : NaN);
+      const score = black ? -white : white;
+      const wins = black && !repertoire.imported
+        ? Math.max(0, +(100 - node.winRate - node.drawRate).toFixed(1)) : node.winRate;
+      return { node, wins, score, x: matrixX(score) };
+    }
 
-      moves.forEach(n => {
-        const ev = parseFloat(n.eval);
-        const cx = mapX(ev).toFixed(1);
-        const cy = mapY(n.winRate).toFixed(1);
-        const v = getPositionVerdict(n);
-        const fill = v.type === 'prune' ? pal.evalBad : v.type === 'study' ? pal.study : (ev >= 0.15 ? pal.evalGood : pal.evalEven);
-        const isSel = n.id === node.id;
-        if (isSel) {
-          svgHtml += `<circle cx="${cx}" cy="${cy}" r="7" fill="${pal.evalEven}" fill-opacity="0.28" stroke="${pal.evalEven}" stroke-width="1.5" />`;
+    function matrixHit(points, x, y, selectedId) {
+      let best = 100, nearest;
+      const hits = [];
+      for (const point of points) {
+        const distance = (point.x - x) ** 2 + (point.y - y) ** 2;
+        if (distance < best) {
+          best = distance;
+          nearest = point;
         }
-        svgHtml += `<circle data-matrix-id="${n.id}" cx="${cx}" cy="${cy}" r="${isSel ? 4.5 : 3.5}" fill="${fill}" stroke="${isSel ? '#FFEEDE' : '#100E0C'}" stroke-width="1" class="cursor-pointer"><title>${n.move} (${n.eval}, ${n.winRate}%)</title></circle>`;
-      });
-
-      matrixEl.innerHTML = svgHtml;
-      matrixEl.querySelectorAll('[data-matrix-id]').forEach(el => {
-        el.addEventListener('click', () => selectNode(el.getAttribute('data-matrix-id')));
-      });
-
+        if (distance <= 16) hits.push(point);
+      }
+      // A few distinct scores can land inside the same marker.
+      const index = hits.findIndex(p => p.node.id === selectedId);
+      return index < 0 ? nearest : hits[(index + 1) % hits.length];
     }
 
     function renderContinuations(node) {
@@ -1030,7 +1082,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">${child.games} games · ${child.winRate}%</span>
               ${child.transposeTo ? '<span class="material-symbols-outlined text-[15px] text-secondary" title="Transposition link">hub</span>' : ''}
             </div>
-            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">${child.eval}</span>
+            <span data-child-score data-design-text-token="mono-sm" class="font-mono text-mono-sm text-secondary tabular-nums">${evaluation(child)?.label ?? (analysis ? '—' : child.eval)}</span>
           </div>
         `).join('');
 
@@ -1225,6 +1277,115 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     const canvas = document.getElementById('tree-canvas');
     const ctx = canvas.getContext('2d');
 
+    const matrix = document.getElementById('eval-win-matrix');
+    const detail = document.getElementById('matrix-detail');
+    let matrixPoints = [], matrixSelection;
+    function describePoint(point) {
+      if (!point) return 'Click a point to inspect its move';
+      const { node, score, wins } = point;
+      const value = !Number.isFinite(score) ? 'Unscored'
+        : Math.abs(score) === 100 ? (score > 0 ? 'Winning mate' : 'Losing mate')
+        : (score > 0 ? '+' : '') + score.toFixed(2);
+      return [node.move, value, wins + '% wins', node.games + ' games'].join(' · ');
+    }
+
+    let matrixKey;
+    function renderMatrix(tree, projected) {
+      // Preserve branch order for overlapping points even when camera depth changes.
+      const visible = tree.points.filter(p => projected[p.node.id].radius);
+      const key = [state.color, state.selectedId, state.graphPalette, scan?.results.size, analysis?.results.size];
+      if (matrixKey && key.every((value, i) => value === matrixKey[i]) &&
+          visible.length === matrixPoints.length && visible.every((p, i) => p.node === matrixPoints[i].node)) return;
+      matrixKey = key;
+      const sample = location.protocol === 'file:';
+      matrixPoints = visible.map(p => matrixPoint(p.node, sample));
+      const extent = matrixPoints.reduce((max, p) => Math.max(max, Math.abs(p.wins - 50)), 0);
+      const span = extent <= 10 ? 10 : extent <= 20 ? 20 : 50;
+      const mapY = rate => 104 - (rate - 50) * 80 / span;
+      for (const p of matrixPoints) p.y = mapY(p.wins);
+      matrixSelection = matrixPoints.find(p => p.node.id === state.selectedId);
+      const pending = matrixPoints.filter(p => !Number.isFinite(p.score)).length;
+      document.getElementById('matrix-count').textContent = matrixPoints.length + ' nodes' +
+        (pending ? ' · ' + pending + ' unscored' : '');
+      detail.textContent = describePoint(matrixSelection);
+
+      const pal = GRAPH_PALETTES[state.graphPalette];
+      const g = matrix.getContext('2d');
+      g.setTransform(2, 0, 0, 2, 0, 0);
+      g.clearRect(0, 0, 360, 235);
+      g.font = '11px monospace';
+      function label(text, x, y, color = '#D8C3AD', align = 'center') {
+        g.fillStyle = color;
+        g.textAlign = align;
+        g.fillText(text, x, y);
+      }
+      g.globalAlpha = 0.10;
+      g.fillStyle = pal.evalBad;
+      g.fillRect(53, 24, 133, 160);
+      g.fillStyle = pal.study;
+      g.fillRect(186, 104, 133, 80);
+      g.globalAlpha = 1;
+      for (const rate of [50 - span, 50 - span / 2, 50, 50 + span / 2, 50 + span]) {
+        const y = mapY(rate);
+        label(rate + '%', 44, y + 4, undefined, 'right');
+        g.fillStyle = rate === 50 ? '#A08E7A' : '#534434';
+        g.fillRect(53, y, 266, 0.5);
+      }
+      for (const tick of [-1, -0.25, 0, 0.25, 1]) {
+        const x = matrixX(tick);
+        label((tick > 0 ? '+' : '') + tick, x, 202);
+        g.fillStyle = tick === 0 ? '#A08E7A' : '#534434';
+        g.fillRect(x, 24, 0.5, 160);
+      }
+      if (pending) label('?', 342, 202);
+      label('Prune', 96, 44, pal.evalBad);
+      label('Study', 276, 168, pal.study);
+      label((sample ? 'Sample' : 'Stockfish') + ' eval as ' +
+        (state.color === 'black' ? 'Black' : 'White') + ' (pawns)', 186, 225);
+
+      function dot(p, selected) {
+        g.beginPath();
+        g.arc(p.x, p.y, selected ? 5 : 3.5, 0, Math.PI * 2);
+        g.fillStyle = selected ? '#FFC174' : !Number.isFinite(p.score) ? '#A08E7A'
+          : p.score < 0 ? pal.evalBad : p.wins < 50 ? pal.study : pal.evalGood;
+        g.fill();
+        g.strokeStyle = '#100E0C';
+        g.lineWidth = 1;
+        g.stroke();
+        if (selected) {
+          g.beginPath();
+          g.arc(p.x, p.y, 7, 0, Math.PI * 2);
+          g.strokeStyle = '#FFEEDE';
+          g.lineWidth = 1.5;
+          g.stroke();
+        }
+      }
+      for (const p of matrixPoints) if (p !== matrixSelection) dot(p, false);
+      if (matrixSelection) dot(matrixSelection, true);
+    }
+
+    let lastMatrixClick;
+    function pointerPoint(event) {
+      const rect = matrix.getBoundingClientRect();
+      const x = (event.clientX - rect.left) * 360 / rect.width;
+      const y = (event.clientY - rect.top) * 235 / rect.height;
+      const repeat = lastMatrixClick && lastMatrixClick.node === matrixSelection?.node &&
+        Math.hypot(x - lastMatrixClick.x, y - lastMatrixClick.y) < 1;
+      const point = matrixHit(matrixPoints, x, y, repeat ? state.selectedId : undefined);
+      if (event.type === 'click') lastMatrixClick = point && { x, y, node: point.node };
+      return point;
+    }
+    matrix.addEventListener('pointermove', event => {
+      const point = pointerPoint(event);
+      matrix.style.cursor = point ? 'pointer' : 'default';
+      detail.textContent = describePoint(point ?? matrixSelection);
+    });
+    matrix.addEventListener('pointerleave', () => { detail.textContent = describePoint(matrixSelection); });
+    matrix.addEventListener('click', event => {
+      const point = pointerPoint(event);
+      if (point) selectNode(point.node.id);
+    });
+
     const openingSelect = document.getElementById('opening-select');
     let openings = [];
 
@@ -1238,7 +1399,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
 
     const minGamesSlider = document.getElementById('min-games');
-    let requestedMinimum = 1;
+    let requestedMinimum = state.minGames;
 
     function applyFilters(id = state.selectedId) {
       state.minGames = minGamesSlider.valueAsNumber;
@@ -1283,17 +1444,30 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       draw3DTree();
     });
 
-    // Ground guides are projected with the camera, never passed to the solver.
-    const groundRings = [60, 120, 180].map(radius =>
-      Array.from({ length: 96 }, (_, i) => {
+    // Radial ticks share the ring's ground plane, including at shallow pitches.
+    const groundRings = [60, 120, 180].map(radius => {
+      const outer = radius === 180;
+      const ticks = [];
+      const endpoints = [];
+      const ring = Array.from({ length: 96 }, (_, i) => {
         const angle = i * Math.PI / 48;
-        return { x: radius * Math.cos(angle), y: -8, z: radius * Math.sin(angle) };
-      }));
+        const point = r => ({ x: r * Math.cos(angle), y: -8, z: r * Math.sin(angle) });
+        if (i % (outer ? 4 : 12) === 0) {
+          const home = i === 72;
+          const major = i % 24 === 0;
+          const size = outer ? (home ? 6 : major ? 4 : 2) : (major ? 2.5 : 1.5);
+          ticks.push({ i, home, major });
+          endpoints.push(point(radius - size), point(radius + size));
+        }
+        return point(radius);
+      });
+      return { ring, ticks, endpoints, outer };
+    });
 
     function drawGround(tree, width, height) {
       ctx.save();
       ctx.lineCap = 'round';
-      for (const ring of groundRings) {
+      for (const { ring, ticks, endpoints, outer } of groundRings) {
         const projected = projectTree(tree, width, height, state, ring);
         ctx.lineWidth = 1;
         ctx.strokeStyle = 'rgba(185, 145, 101, 0.38)';
@@ -1302,24 +1476,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         ctx.closePath();
         ctx.stroke();
 
-        // Index marks by world angle so they move with the tree. Draw across
-        // the projected curve to keep the ticks legible at shallow elevations.
-        const outer = ring === groundRings.at(-1);
-        const count = projected.length;
-        for (let i = 0; i < count; i += count / (outer ? 24 : 8)) {
+        const ends = projectTree(tree, width, height, state, endpoints);
+        for (const [index, { i, home, major }] of ticks.entries()) {
           const p = projected[i];
-          const before = projected[(i + count - 1) % count];
-          const after = projected[(i + 1) % count];
-          const dx = after.sx - before.sx, dy = after.sy - before.sy;
-          const home = i === count * 3 / 4;
-          const major = i % (count / 4) === 0;
-          const size = outer ? (home ? 6 : major ? 4 : 2) : (major ? 2.5 : 1.5);
-          const scale = size / (Math.hypot(dx, dy) || 1);
+          const start = ends[index * 2], end = ends[index * 2 + 1];
           ctx.strokeStyle = home ? '#FFC174' : major ? '#D8C3AD' : '#A08E7A';
           ctx.lineWidth = home ? 2 : 1;
           ctx.beginPath();
-          ctx.moveTo(p.sx - dy * scale, p.sy + dx * scale);
-          ctx.lineTo(p.sx + dy * scale, p.sy - dx * scale);
+          ctx.moveTo(start.sx, start.sy);
+          ctx.lineTo(end.sx, end.sy);
           ctx.stroke();
           if (outer && home) {
             ctx.fillStyle = '#FFC174';
@@ -1442,7 +1607,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         ctx.moveTo(p1.sx, p1.sy);
         ctx.bezierCurveTo(p1.sx, p1.sy + dy * 0.45, p2.sx, p2.sy - dy * 0.32, p2.sx, p2.sy);
 
-        const ev = parseFloat(n.eval);
+        const ev = treeScore(n);
         const isPrune = ev <= -0.15;
         const isStudy = ev >= 0.25 && n.winRate <= 46.0;
 
@@ -1452,7 +1617,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         } else if (state.lens === 'diagnostics') {
           ctx.strokeStyle = isPrune ? 'rgba(255, 180, 171, 0.78)' : isStudy ? 'rgba(143, 213, 255, 0.78)' : 'rgba(181, 159, 135, 0.50)';
           ctx.lineWidth = (isPrune || isStudy ? 2.4 : 1.2) * p2.scale;
-        } else if (state.lens === 'eval') {
+        } else if (state.lens === 'eval' && Number.isFinite(ev)) {
           ctx.strokeStyle = isPrune ? 'rgba(255, 180, 171, 0.75)' : ev >= 0.24 ? 'rgba(68, 226, 205, 0.65)' : 'rgba(255, 193, 116, 0.45)';
           ctx.lineWidth = baseWidth * p2.scale;
         } else {
@@ -1507,27 +1672,17 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const isHovered = node.id === state.hoveredId;
         const onActivePath = activePathIds.has(node.id);
         const isTransposition = Boolean(node.transposeTo);
-        const ev = parseFloat(node.eval);
-        const isPrune = node.ply > 0 && ev <= -0.15;
+        const ev = treeScore(node);
 
         if (sx < -45 || sx > W + 45 || sy < -45 || sy > H + 45) return;
-
-        // Player-in-study move check (White = odd plies, Black = even plies > 0)
-        const isPlayerMove = node.ply > 0 && (state.color === 'white' ? node.ply % 2 === 1 : node.ply % 2 === 0);
 
         // Share the root's camera scale so perspective never reverses frequency rankings.
         const r = nodeRadius(node.games, dataset.nodes[0].games, projMap.root.scale);
         item.radius = r;
 
-        // Highlight halo = Engine Evaluation, ONLY on player-in-study moves (never on opponent moves)
-        let evalStroke = null;
-        if (isPlayerMove && Number.isFinite(ev)) {
-          evalStroke = pal.evalEven;
-          if (ev >= 0.22) {
-            evalStroke = pal.evalGood;
-          } else if (ev <= -0.15) {
-            evalStroke = pal.evalBad;
-          }
+        const playerMove = node.ply > 0 && node.ply % 2 === (state.color === 'white' ? 1 : 0);
+        const evalStroke = repertoire.imported || playerMove ? outlineColor(ev, pal) : null;
+        if (evalStroke && !repertoire.imported) {
           ctx.save();
           ctx.globalAlpha = 0.32;
           ctx.beginPath();
@@ -1550,7 +1705,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         } else if (state.lens === 'transpositions' && isTransposition) {
           ctx.fillStyle = pal.study;
         } else if (state.lens === 'eval') {
-          ctx.fillStyle = isPrune ? pal.evalBad : ev >= 0.22 ? pal.evalGood : pal.evalEven;
+          ctx.fillStyle = outlineColor(ev, pal) ?? '#373432';
         } else {
           // Default (Eval x Win %) & Frequency: smooth continuous Win % gradient
           ctx.fillStyle = winRateToGradientColor(node.winRate);
@@ -1562,23 +1717,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         ctx.fillStyle = lighting;
         ctx.fill();
 
-        // Stroke: Engine Eval ring for player moves, neutral outline for opponent moves
-        if (isSelected || isHovered) {
-          ctx.lineWidth = isSelected ? 2.4 : 1.8;
-          ctx.strokeStyle = '#FFEEDE';
-        } else if (isPlayerMove && evalStroke) {
-          ctx.lineWidth = 2.2;
-          ctx.strokeStyle = evalStroke;
-        } else {
-          ctx.lineWidth = 1.1;
-          ctx.strokeStyle = onActivePath ? '#A08E7A' : '#534434';
-        }
+        ctx.lineWidth = evalStroke ? 2.2 : 1.1;
+        ctx.strokeStyle = evalStroke ?? (onActivePath ? '#A08E7A' : '#534434');
         ctx.stroke();
+        if (isSelected || isHovered) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, r + 3, 0, Math.PI * 2);
+          ctx.lineWidth = isSelected ? 1.6 : 1;
+          ctx.strokeStyle = '#FFEEDE';
+          ctx.stroke();
+        }
 
       });
 
       drawMoveLabels(sorted, activePathIds, W, H);
       ctx.restore();
+      renderMatrix(tree, projMap);
     }
 
     // Keep text facing the camera. Prioritize the selected line when branches overlap.
@@ -1627,6 +1781,118 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     // =========================================================================
     // 6. INTERACTION HANDLERS (Orbit, Click Node, Tabs, Chips, Stepping)
     // =========================================================================
+    const engineToggle = document.getElementById('engine-toggle');
+    const engineStatus = document.getElementById('engine-status');
+    const engineLine = document.getElementById('engine-line');
+    let scanFailed = false;
+    function showEngineResult(node, result, quick, searching = false) {
+      const score = result?.label ?? '—';
+      document.getElementById('board-eval-badge').textContent = (quick ? 'Quick ' : 'SF ') + score;
+      document.getElementById('hud-eval').textContent = score;
+      const value = document.getElementById('engine-score');
+      const verdict = document.getElementById('engine-verdict');
+      value.hidden = verdict.hidden = !result;
+      value.textContent = score;
+      verdict.textContent = result ? engineVerdict(result) : '';
+      const mode = quick ? 'Quick scan' : 'Deep analysis';
+      engineStatus.textContent = result?.depth
+        ? `${mode} · Depth ${result.depth}${searching ? '…' : ''} · White perspective`
+        : result ? 'Final position' : !quick ? 'Analyzing locally…'
+        : scanFailed ? 'Quick evaluation unavailable' : 'Waiting for quick evaluation…';
+      document.getElementById('engine-variation').hidden = !result?.depth;
+      const side = node.fen.includes(' w ') ? 'White' : 'Black';
+      document.getElementById('engine-turn').textContent = 'Best line · ' + side + ' to move';
+      engineLine.textContent = result?.depth ? result.line : '';
+    }
+    function updateOutlineLegend(pal) {
+      document.getElementById('outline-good').style.color = pal.evalGood;
+      document.getElementById('outline-even').style.color = pal.evalEven;
+      document.getElementById('outline-bad').style.color = pal.evalBad;
+    }
+    async function startScan(dataset) {
+      scan?.close();
+      scan = undefined;
+      scanFailed = false;
+      const status = document.getElementById('scan-status');
+      document.getElementById('outline-legend').hidden = false;
+      updateOutlineLegend(GRAPH_PALETTES[state.graphPalette]);
+      status.textContent = 'Loading Stockfish…';
+      let lastPaint = 0;
+      let displayed;
+      function refresh(results, total) {
+        const now = performance.now();
+        if (results.size && results.size !== total && now - lastPaint < 200) return;
+        lastPaint = now;
+        status.textContent = `Stockfish ${results.size} / ${total}`;
+        const node = getNode(state.selectedId);
+        const result = results.get(node.fen);
+        if (!analysis && result && result !== displayed) {
+          showEngineResult(node, result, true);
+          displayed = result;
+        }
+        for (const card of document.querySelectorAll('[data-next-id]')) {
+          const score = evaluation(getNode(card.dataset.nextId));
+          if (score) card.querySelector('[data-child-score]').textContent = score.label;
+        }
+        draw3DTree();
+      }
+      function failed() {
+        if (dataset !== repertoire) return;
+        scanFailed = true;
+        status.textContent = 'Stockfish scan interrupted';
+        const node = getNode(state.selectedId);
+        if (!analysis) showEngineResult(node, evaluation(node), true);
+      }
+      try {
+        const { scanRepertoire } = await import('./analysis.js');
+        if (dataset !== repertoire) return;
+        scan = scanRepertoire(dataset, refresh, failed);
+        renderInspector();
+      } catch {
+        failed();
+      }
+    }
+    function showAnalysis(result) {
+      const node = getNode(state.selectedId);
+      const finished = analysis.results.has(node.fen);
+      showEngineResult(node, result, false, !finished);
+      if (finished) draw3DTree();
+    }
+    function stopAnalysis(message) {
+      analysis?.close();
+      analysis = undefined;
+      engineToggle.setAttribute('aria-pressed', 'false');
+      engineToggle.textContent = 'Analyze locally';
+      showEngineResult(getNode(state.selectedId), undefined, false);
+      engineStatus.textContent = message;
+      if (repertoire.imported && !scan && state.lens === 'eval') document.querySelector('[data-lens="frequency"]').click();
+      renderInspector();
+      draw3DTree();
+    }
+    engineToggle.addEventListener('click', async () => {
+      if (analysis) return stopAnalysis('Deep analysis off · Positive scores favor White');
+      if (location.protocol === 'file:') {
+        engineStatus.textContent = 'Start the local server with npm start to use Stockfish.';
+        return;
+      }
+      engineToggle.disabled = true;
+      engineStatus.textContent = 'Loading Stockfish…';
+      const fail = () => stopAnalysis('Stockfish unavailable. Check the local installation and retry.');
+      try {
+        const { createAnalysis } = await import('./analysis.js');
+        analysis = createAnalysis(showAnalysis, fail);
+        engineToggle.setAttribute('aria-pressed', 'true');
+        engineToggle.textContent = 'Turn off';
+        if (state.lens === 'diagnostics') document.querySelector('[data-lens="eval"]').click();
+        renderInspector();
+        draw3DTree();
+      } catch {
+        fail();
+      } finally {
+        engineToggle.disabled = false;
+      }
+    });
+
     function selectNode(id) {
       state.selectedId = id;
       state.revealSelection = true;
@@ -1775,6 +2041,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         if (!GRAPH_PALETTES[nextPalette]) return;
         state.graphPalette = nextPalette;
         const pal = GRAPH_PALETTES[nextPalette];
+        updateOutlineLegend(pal);
 
         document.querySelectorAll('.palette-btn').forEach(b => {
           const active = b === btn;
@@ -1985,13 +2252,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         if (controller.signal.aborted) return;
         if (checking) return showProfiles(next);
         repertoire = next;
+        startScan(next);
         document.getElementById('player-name').textContent = next.player;
-        for (const id of ['player-elo', 'board-eval-badge', 'hud-eval']) {
-          document.getElementById(id).hidden = true;
-        }
-        for (const lens of ['eval', 'diagnostics']) {
-          document.querySelector('[data-lens="' + lens + '"]').hidden = true;
-        }
+        document.getElementById('player-elo').hidden = true;
         const color = next[state.color].nodes[0].games ? state.color : (next.white.nodes[0].games ? 'white' : 'black');
         document.querySelector('.color-tab[data-color="' + color + '"]').click();
         document.querySelector('[data-lens="frequency"]').click();
@@ -2014,6 +2277,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }).observe(canvas);
     refreshOpenings();
     if (location.protocol !== 'file:') {
+      startScan(repertoire);
       import('./chessground.min.js')
         .then(({ Chessground }) => mountBoard(Chessground))
         .catch(error => console.warn('Using static board', error));

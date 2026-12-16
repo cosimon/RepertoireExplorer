@@ -1,11 +1,11 @@
 ---
-name: "ArborChess"
+name: "Repertoire Explorer"
 description: "An analytical dark-mode design system for personal chess opening study through 3D repertoire exploration."
 ---
 
 ## Overview
 
-ArborChess is a precision analytical workspace built for tournament players, coaches, and opening theoreticians who study chess repertoires as branching 3D mathematical trees. The interface pairs an expansive, low-glare espresso-slate canvas for 3D spatial exploration with a high-craft tactical board and algebraic notation inspector on the right.
+Repertoire Explorer is a precision analytical workspace built for tournament players, coaches, and opening theoreticians who study chess repertoires as branching 3D mathematical trees. The interface pairs an expansive, low-glare espresso-slate canvas for 3D spatial exploration with a high-craft tactical board and algebraic notation inspector on the right.
 
 The visual language is **Crisp Analytical**: flat tonal surface tiers replace heavy shadows, hairline borders define instrument boundaries, and warm burnt-amber and crisp-teal accents encode repertoire depth, move frequency, engine evaluation, and transpositions without visual clutter.
 
@@ -58,7 +58,7 @@ colors:
 
 ## Typography
 
-ArborChess uses a three-family modernist hierarchy: **Syne** for architectural display and opening titles, **Manrope** for crisp UI controls and analytical prose, and **JetBrains Mono** with tabular numerals for algebraic notation, FEN strings, engine evaluations, and win/draw/loss percentages.
+Repertoire Explorer uses a three-family modernist hierarchy: **Syne** for architectural display and opening titles, **Manrope** for crisp UI controls and analytical prose, and **JetBrains Mono** with tabular numerals for algebraic notation, FEN strings, engine evaluations, and win/draw/loss percentages.
 
 ```yaml
 typography:
@@ -149,7 +149,7 @@ spacing:
 
 ## Elevation & Depth
 
-ArborChess relies on **Tonal Layers and Hairline Borders** rather than drop shadows. The 3D tree viewport sits recessed in `surface-container-lowest` (`#100E0C`), while the right-hand board inspector and floating 3D HUD overlays step up to `surface-container` (`#221F1D`) and `surface-container-high` (`#2C2927`) bounded by `1px` `outline-variant` (`#534434`) hairlines.
+Repertoire Explorer relies on **Tonal Layers and Hairline Borders** rather than drop shadows. The 3D tree viewport sits recessed in `surface-container-lowest` (`#100E0C`), while the right-hand board inspector and floating 3D HUD overlays step up to `surface-container` (`#221F1D`) and `surface-container-high` (`#2C2927`) bounded by `1px` `outline-variant` (`#534434`) hairlines.
 
 ## Shapes
 
