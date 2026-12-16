@@ -5,7 +5,7 @@ import { runInNewContext, Script } from 'node:vm';
 
 const html = readFileSync(new URL('../code.html', import.meta.url), 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const app = scripts.find(source => source.includes('const REPERTOIRE_DATA'));
+const app = scripts.find(source => source.includes('let repertoire'));
 assert.ok(app, 'Expected embedded explorer script');
 
 test('inline scripts compile and literal DOM lookups have unique targets', () => {
@@ -21,46 +21,224 @@ test('inline scripts compile and literal DOM lookups have unique targets', () =>
 const boundary = app.indexOf('const canvas =');
 assert.ok(boundary > 0, 'Update the model extraction boundary after moving canvas setup');
 const model = runInNewContext(app.slice(0, boundary) + '\n' +
-  '({state, getActiveDataset, getPathToNode, getChildren, parseFenBoard})');
+  '({state, getActiveDataset, getPathToNode, getChildren, passesFilters, parseFenBoard, sampleOpenings, growTree, projectTree, nodeRadius, repel, relaxTree})');
 
-for (const mode of ['own', 'scout']) {
-  for (const color of ['white', 'black']) {
-    test(mode + ' / ' + color + ' tree, navigation and board layout', () => {
-      Object.assign(model.state, { mode, color });
-      const { nodes, defaultSelected } = model.getActiveDataset();
-      const byId = new Map(nodes.map(node => [node.id, node]));
-      assert.equal(byId.size, nodes.length);
-      assert.equal(nodes[0].id, 'root');
-      assert.equal(nodes[0].parent, null);
-      assert.equal(nodes[0].ply, 0);
-      assert.ok(byId.has(defaultSelected));
-
-      // Check every parent before walking paths so cycles cannot hang the test.
-      for (const node of nodes.slice(1)) {
-        assert.ok(Number.isInteger(node.ply) && node.ply > 0, node.id);
-        assert.equal(byId.get(node.parent)?.ply, node.ply - 1, node.id);
-      }
-      for (const node of nodes) {
-        const { id, ply, fen } = node;
-        if (node.transposeTo) assert.ok(byId.has(node.transposeTo), id);
-        assert.equal(node.pos.length, 3, id);
-        assert.ok(node.pos.every(Number.isFinite), id);
-        assert.equal(fen.split(' ')[0].split('/').length, 8, id);
-        const board = model.parseFenBoard(fen);
-        assert.equal(board.length, 8, id);
-        for (const row of board) {
-          assert.equal(row.length, 8, id);
-          assert.ok(row.every(p => p === null || /^[prnbqk]$/i.test(p)), id);
-        }
-        const path = model.getPathToNode(id);
-        assert.equal(path.length, ply + 1, id);
-        assert.equal(path[0].id, 'root', id);
-        assert.equal(path.at(-1), node, id);
-        model.state.maxDepth = ply;
-        assert.equal(model.getChildren(id).length, 0, id);
-        model.state.maxDepth = ply + 1;
-        assert.deepEqual(model.getChildren(id), nodes.filter(n => n.parent === id), id);
-      }
-    });
+test('node radii distinguish rare and frequent moves across zoom levels', () => {
+  const { nodeRadius } = model;
+  for (const scale of [0.24, 1, 3]) {
+    const sizes = [1, 10, 100, 1000, 5000].map(games => nodeRadius(games, 5000, scale));
+    assert.ok(sizes[0] >= 3 && sizes.at(-1) <= 16);
+    assert.ok(sizes.every((r, i) => i === 0 || r > sizes[i - 1]));
+    assert.equal(nodeRadius(10, 50, scale), sizes[3]);
   }
+  assert.equal(nodeRadius(0, 0, 1), 3);
+});
+
+test('Chessground follows selection, clears highlights at Start and flips only the view', () => {
+  const updates = [];
+  const board = runInNewContext(app.slice(0, boundary) + `
+    chessground = { set: position => updates.push(position) };
+    renderSquares = () => {};
+    ({state, getActiveDataset, renderBoard});
+  `, { updates });
+  const [root, move] = board.getActiveDataset().nodes;
+  board.renderBoard(move);
+  board.state.boardFlipped = true;
+  board.renderBoard(move);
+  board.renderBoard(root);
+  assert.deepEqual(updates.map(p => p.orientation), ['white', 'black', 'black']);
+  assert.deepEqual(updates.map(p => p.fen), [move.fen, move.fen, root.fen]);
+  assert.deepEqual(updates.map(p => p.lastMove), [move.lastMove, move.lastMove, undefined]);
+  assert.ok(Object.hasOwn(updates[2], 'lastMove'));
+});
+
+for (const color of ['white', 'black']) {
+  test(color + ' tree, navigation and board layout', () => {
+    model.state.color = color;
+    const { nodes, defaultSelected } = model.getActiveDataset();
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    assert.equal(byId.size, nodes.length);
+    assert.equal(nodes[0].id, 'root');
+    assert.equal(nodes[0].parent, null);
+    assert.equal(nodes[0].ply, 0);
+    assert.ok(byId.has(defaultSelected));
+
+    // Check every parent before walking paths so cycles cannot hang the test.
+    for (const node of nodes.slice(1)) {
+      assert.ok(Number.isInteger(node.ply) && node.ply > 0, node.id);
+      assert.equal(byId.get(node.parent)?.ply, node.ply - 1, node.id);
+    }
+    for (const node of nodes) {
+      const { id, ply, fen } = node;
+      if (node.transposeTo) assert.ok(byId.has(node.transposeTo), id);
+      assert.equal(fen.split(' ')[0].split('/').length, 8, id);
+      const board = model.parseFenBoard(fen);
+      assert.equal(board.length, 8, id);
+      for (const row of board) {
+        assert.equal(row.length, 8, id);
+        assert.ok(row.every(p => p === null || /^[prnbqk]$/i.test(p)), id);
+      }
+      const path = model.getPathToNode(id);
+      assert.equal(path.length, ply + 1, id);
+      assert.equal(path[0].id, 'root', id);
+      assert.equal(path.at(-1), node, id);
+      model.state.maxDepth = ply;
+      assert.equal(model.getChildren(id).length, 0, id);
+      model.state.maxDepth = ply + 1;
+      assert.deepEqual(model.getChildren(id), nodes.filter(n => n.parent === id), id);
+    }
+  });
 }
+
+test('minimum games is inclusive and composes with depth and move navigation', () => {
+  const previous = { ...model.state };
+  try {
+    Object.assign(model.state, { color: 'white', minGames: 190, maxDepth: 7 });
+    const path = model.getPathToNode('qgd_bg5');
+    assert.equal(path.findLast(model.passesFilters).id, 'qgd_e6');
+    assert.deepEqual(Array.from(model.getChildren('d4_d5_c4'), n => n.id), ['qgd_e6']);
+    assert.equal(model.getChildren('qgd_e6').length, 0);
+    model.state.maxDepth = 2;
+    assert.equal(path.findLast(model.passesFilters).id, 'd4_d5');
+    assert.ok(model.passesFilters({ ply: 0, games: 0 }));
+  } finally {
+    Object.assign(model.state, previous);
+  }
+});
+
+test('3D branches rise from their parent at independent distances from the trunk', () => {
+  for (const color of ['white', 'black']) {
+    model.state.color = color;
+    const source = model.getActiveDataset();
+    for (const ds of [source, ...model.sampleOpenings(source, color)]) {
+      const tree = model.growTree(ds.nodes);
+      const points = new Map(tree.points.map(p => [p.node.id, p]));
+      assert.equal(points.size, ds.nodes.length);
+      assert.equal(points.get('root').y, 0);
+      for (const p of tree.points) {
+        assert.ok([p.x, p.y, p.z].every(Number.isFinite));
+        if (p.node.parent) assert.ok(p.y > points.get(p.node.parent).y);
+      }
+      if (ds === source) {
+        const forks = tree.points.filter(p => p.node.ply === 1);
+        assert.ok(new Set(forks.map(p => Math.round(Math.hypot(p.x, p.z)))).size > 1);
+      } else {
+        assert.equal(ds.nodes[0].games, ds.games);
+        assert.ok(points.has(ds.defaultSelected));
+      }
+      const view = model.projectTree(tree, 990, 610, model.state);
+      for (const point of view) {
+        assert.ok(point.scale > 0 && Number.isFinite(point.scale));
+        if (!point.node.parent) continue;
+        const parent = view.find(p => p.node.id === point.node.parent);
+        assert.ok(point.sy < parent.sy, point.node.id + ' should appear above its parent');
+      }
+      const turned = model.projectTree(tree, 990, 610, { ...model.state, yaw: 1.4 });
+      if (tree.columns.length > 1) {
+        assert.ok(turned.some((p, i) => Math.abs(p.sx - view[i].sx) > 1));
+      } else {
+        assert.ok(turned.every(p => p.sx === 495));
+      }
+    }
+  }
+});
+
+test('variations spiral around each line across successive forks', () => {
+  const nodes = [{ id: 'root', parent: null, ply: 0 }];
+  function fork(parent, ply, prefix, count) {
+    nodes.push({ id: prefix, parent, ply, games: 100 });
+    for (let i = 0; i < count; i++) nodes.push({ id: prefix + i, parent, ply, games: 1 });
+  }
+  fork('root', 1, 'a', 8);
+  fork('a', 2, 'b', 4);
+  fork('a0', 2, 'c', 6);
+  const { points, columns } = model.growTree(nodes);
+  for (const line of columns.slice(0, 2)) {
+    const sides = points.filter(p => p.parent?.column === line && p.column !== line);
+    assert.equal(sides.length, line === columns[0] ? 12 : 6);
+    let previous, radius = 0;
+    for (const p of sides) {
+      const x = p.x - p.parent.x, z = p.z - p.parent.z;
+      const angle = Math.atan2(z, x);
+      if (previous !== undefined) {
+        const turn = (angle - previous + 2 * Math.PI) % (2 * Math.PI);
+        assert.ok(Math.abs(turn * 180 / Math.PI - 137.507764) < 1e-6);
+      }
+      assert.ok(Math.hypot(x, z) > radius);
+      radius = Math.hypot(x, z);
+      previous = angle;
+    }
+  }
+});
+
+test('repulsion pushes both neighbors apart and rapidly falls to zero', () => {
+  function push(distance) {
+    const a = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0 };
+    const b = { ...a, x: distance };
+    model.repel(a, b, 100, 10);
+    assert.equal(a.fx + b.fx, 0);
+    assert.ok(Number.isFinite(b.fx));
+    return b.fx;
+  }
+  assert.ok(push(10) > 20 * push(75));
+  assert.equal(push(100), 0);
+  assert.equal(push(200), 0);
+  assert.notEqual(push(0), 0);
+});
+
+test('force sliders affect 3D spacing while the root stays fixed and branches grow upward', () => {
+  model.state.color = 'white';
+  const nodes = model.getActiveDataset().nodes;
+  function measure(repulsion, gravity) {
+    const tree = model.growTree(nodes);
+    for (let i = 0; i < 80; i++) model.relaxTree(tree, { repulsion, gravity });
+    const [root, ...moves] = tree.points;
+    assert.deepEqual([root.x, root.y, root.z], [0, 0, 0]);
+    for (const p of moves) {
+      assert.ok(p.y > p.parent.y);
+      assert.ok(Math.hypot(p.x, p.y, p.z) < 1500);
+    }
+    const displacement = moves.reduce((sum, p) => sum + Math.hypot(p.x - p.home.x, p.z - p.home.z), 0);
+    const spacing = moves.reduce((sum, p) => sum + Math.min(...tree.points
+      .filter(q => q !== p).map(q => Math.hypot(q.x-p.x, q.y-p.y, q.z-p.z))), 0);
+    return { displacement, spacing };
+  }
+  const baseline = measure(0, 0);
+  const expanded = measure(100, 0);
+  assert.ok(expanded.spacing > baseline.spacing);
+  assert.ok(measure(100, 100).displacement < expanded.displacement);
+  assert.deepEqual(measure(0, 100), baseline, 'gravity leaves undisturbed branches at home');
+});
+
+test('popular continuations stay vertical through rotation, elevation and strong forces', () => {
+  model.state.color = 'white';
+  const { nodes } = model.getActiveDataset();
+  const tree = model.growTree(nodes);
+  for (let i = 0; i < 80; i++) model.relaxTree(tree, { repulsion: 100, gravity: 100 });
+  const camera = { ...model.state, yaw: 0.9, pitch: 0 };
+  const view = model.projectTree(tree, 900, 600, camera);
+  const raised = model.projectTree(tree, 900, 600, { ...camera, pitch: 0.5 });
+  for (const [i, p] of tree.points.entries()) {
+    assert.equal(p.y, p.node.ply * 80);
+    assert.equal(view[i].sx, raised[i].sx);
+    const replies = tree.points.filter(q => q.parent === p).sort((a,b) => b.node.games - a.node.games);
+    if (!replies.length) continue;
+    const main = replies[0];
+    assert.equal(main.x, p.x);
+    assert.equal(main.z, p.z);
+    assert.equal(raised[tree.points.indexOf(main)].sx, raised[i].sx);
+    for (const variation of replies.slice(1)) assert.notEqual(variation.x, p.x);
+  }
+});
+
+test('spread and level spacing independently scale the planned tree', () => {
+  model.state.color = 'black';
+  const { nodes } = model.getActiveDataset();
+  const regular = model.growTree(nodes);
+  const wide = model.growTree(nodes, { branchSpread: 150, levelSpacing: 50 });
+  for (const [i, p] of regular.points.entries()) {
+    assert.equal(wide.points[i].y, p.y / 2);
+    assert.ok(Math.abs(wide.points[i].x - 1.5 * p.x) < 1e-8);
+    assert.ok(Math.abs(wide.points[i].z - 1.5 * p.z) < 1e-8);
+  }
+});

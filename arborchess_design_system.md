@@ -1,6 +1,6 @@
 ---
 name: "ArborChess"
-description: "An analytical dark-mode design system for 3D mathematical chess opening repertoire exploration and opponent scouting."
+description: "An analytical dark-mode design system for personal chess opening study through 3D repertoire exploration."
 ---
 
 ## Overview
@@ -132,7 +132,7 @@ typography:
 
 ## Layout & Spacing
 
-The workspace uses a **Fluid Split-Pane Grid** tailored for desktop widescreen viewports (`1280px+`). The top utility bar (`56px`) houses mode switching (`My Repertoire` / `Scout Opponent`), player context, and global filters. Below it, a 2-column grid allocates roughly 65–68% width to the 3D mathematical tree canvas and 32–35% (`420px`–`440px`) to the right-hand algebraic notation & chess board inspector.
+The workspace uses a **Fluid Split-Pane Grid** tailored for desktop widescreen viewports (`1280px+`). The top utility bar (`56px`) houses the `My Repertoire` heading, player context, and global filters. Below it, a 2-column grid allocates roughly 65–68% width to the 3D mathematical tree canvas and 32–35% (`420px`–`440px`) to the right-hand algebraic notation & chess board inspector.
 
 A strict `4px` base grid governs all spacing, keeping internal component padding compact while preserving breathing room around the 3D viewport and board.
 

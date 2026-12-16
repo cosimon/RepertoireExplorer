@@ -1,5 +1,6 @@
 <!DOCTYPE html><html lang="en"><head>
   <meta charset="UTF-8">
+  <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ArborChess — 3D Opening Repertoire Explorer</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
@@ -104,7 +105,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 </script>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&amp;family=Manrope:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <link rel="stylesheet" href="./chessground.base.css">
   <style>
+    #board-pieces { position: absolute; inset: 0; pointer-events: none; }
+    /* Match the grid even when Chessground rounds its container to a multiple of eight. */
+    #board-pieces cg-container { width: 100% !important; height: 100% !important; }
+    #board-pieces piece {
+      background: center / 80% 80% no-repeat;
+      filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.1)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.06));
+    }
+    #board-pieces square.last-move { box-shadow: inset 0 0 0 2px #F59E0B; }
     .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
       display: inline-block;
       width: 1em;
@@ -117,6 +127,25 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       vertical-align: middle;
     }
     [hidden] { display: none !important; }
+    #tree-panel { height: max(830px, calc(100vh - 72px)); position: sticky; top: 0; }
+    @media (max-width: 1023px) { #tree-panel { position: relative; height: 980px; } }
+    #tree-toolbar { padding: 16px 20px 0; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    #tree-toolbar label { display:flex; align-items:center; gap:10px; font-size:13px; color:#d8c3ad; }
+    #tree-toolbar select { background-color:#221f1d; border:1px solid #534434; color:#e8e1dd; border-radius:6px; padding:8px 32px 8px 12px; font-size:14px; max-width:100%; }
+    #tree-toolbar select:focus { outline:2px solid #ffc174; }
+    #tree-toolbar .opening-control { flex:1 1 280px; min-width:0; }
+    #opening-select { flex:1; min-width:0; font-weight:600; }
+    #tree-canvas { touch-action:none; }
+    #force-controls { display:flex; flex-wrap:wrap; contain:inline-size; gap:6px 18px; padding-top:7px; border-top:1px solid #534434; }
+    #force-controls label { display:flex; align-items:center; gap:8px; flex:1 1 185px; font-size:12px; color:#D8C3AD; }
+    #force-controls input { flex:1; min-width:64px; width:84px; cursor:pointer; }
+    #force-controls output { width:4ch; text-align:right; color:#FFC174; }
+    #force-controls #gravity { accent-color:#44E2CD; }
+    #force-controls #gravity-value { color:#44E2CD; }
+    #force-controls .line-filter { flex-basis:100%; }
+    #force-controls #min-games-value { width:5ch; }
+    #sync-modal > div { max-height: 92vh; overflow-y: auto; }
+    #sync-progress { width: 100%; height: 12px; accent-color: #44E2CD; }
     input[type="range"] {
       accent-color: #F59E0B;
     }
@@ -142,25 +171,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
         <div class="h-6 w-px bg-outline-variant hidden sm:block" aria-hidden="true"></div>
 
-        <!-- Mode Switch: My Repertoire vs Scout Opponent -->
-        <!-- COMPONENT: tabs-with-icon -->
-        <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
-          <div role="tablist" aria-label="Explorer mode" class="inline-flex items-center p-gutter-xs rounded-sm bg-surface-container-lowest border border-outline-variant gap-gutter-xs">
-            <button role="tab" id="tab-own" aria-selected="true" tabindex="0" data-mode="own" class="mode-tab inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-surface-container-high text-primary border border-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change">
-              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">account_tree</span>
-              <span data-design-text-token="label-lg">My Repertoire</span>
-            </button>
-            <button role="tab" id="tab-scout" aria-selected="false" tabindex="-1" data-mode="scout" class="mode-tab inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-label text-label-lg transition-colors duration-state-change ease-state-change">
-              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_search</span>
-              <span data-design-text-token="label-lg">Scout Opponent</span>
-            </button>
-          </div>
-        </div>
+        <span class="font-label text-label-lg text-primary">My Repertoire</span>
 
         <!-- Active Player Context Pill -->
         <div id="player-badge" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-surface-container border border-outline-variant">
           <span class="w-2 h-2 rounded-full bg-secondary" aria-hidden="true"></span>
-          <span id="player-name" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Elena_V</span>
+          <span id="player-name" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Sample · Elena_V</span>
           <span id="player-elo" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">2140</span>
           <span id="player-games" data-design-text-token="body-sm" class="font-body text-body-sm text-outline tabular-nums">· 840 games</span>
         </div>
@@ -192,10 +208,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     <main class="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_440px]">
 
       <!-- LEFT / MAIN: 3D Mathematical Tree Visualization -->
-      <section aria-label="3D Opening Repertoire Tree" class="relative bg-surface-container-lowest border-b lg:border-b-0 lg:border-r border-outline-variant min-h-[560px] lg:min-h-[840px] flex flex-col justify-between overflow-hidden">
+      <section id="tree-panel" aria-label="Opening repertoire tree" class="relative bg-surface-container-lowest border-b lg:border-b-0 lg:border-r border-outline-variant min-h-[560px] lg:min-h-[840px] flex flex-col justify-between overflow-hidden">
 
-        <!-- 3D Canvas -->
-        <canvas id="tree-canvas" class="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+        <div id="tree-toolbar" class="font-label">
+          <label class="opening-control">Opening
+            <select id="opening-select" aria-label="Opening tree"></select>
+          </label>
+          <label title="Show the selected path and its immediate continuations">
+            <input id="focus-line" type="checkbox" class="rounded-sm bg-surface border-outline text-primary-container"> Focus line
+          </label>
+        </div>
 
         <!-- Top HUD Bar inside 3D Viewport -->
         <div class="relative z-10 p-gutter-lg flex flex-wrap items-start justify-between gap-gutter-md pointer-events-none">
@@ -219,25 +241,57 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </button>
           </div>
 
-          <!-- Legend & Graph Palette Switcher Pill -->
-          <div class="pointer-events-auto flex flex-wrap items-center gap-gutter-md px-gutter-md py-gutter-xs rounded bg-surface-container/95 border border-outline-variant">
-            <div class="flex items-center gap-gutter-xs">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline">Win %:</span>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Low</span>
-              <span id="legend-gradient-bar" class="w-12 h-2.5 rounded-full" style="background: linear-gradient(to right, #7C3AED, #F43F5E, #FDE047);" aria-hidden="true"></span>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">High</span>
+          <!-- Palette and layout forces -->
+          <div class="pointer-events-auto flex flex-col gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-surface-container/95 border border-outline-variant max-w-full">
+            <div class="flex flex-wrap items-center gap-gutter-md">
+              <div class="flex items-center gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline">Win %:</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Low</span>
+                <span id="legend-gradient-bar" class="w-12 h-2.5 rounded-full" style="background: linear-gradient(to right, #7C3AED, #F43F5E, #FDE047);" aria-hidden="true"></span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">High</span>
+              </div>
+              <span class="h-3 w-px bg-outline-variant" aria-hidden="true"></span>
+              <div class="flex items-center gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline">Palette:</span>
+                <button type="button" data-palette="magma" aria-pressed="true" class="palette-btn px-gutter-xs py-0.5 rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm transition-colors duration-state-change">Magma</button>
+                <button type="button" data-palette="arctic" aria-pressed="false" class="palette-btn px-gutter-xs py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change">Arctic</button>
+                <button type="button" data-palette="copper" aria-pressed="false" class="palette-btn px-gutter-xs py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change">Copper</button>
+                <button type="button" data-palette="ivory" aria-pressed="false" class="palette-btn px-gutter-xs py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change">Ivory</button>
+              </div>
             </div>
-            <span class="h-3 w-px bg-outline-variant" aria-hidden="true"></span>
-            <div class="flex items-center gap-gutter-xs">
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline">Palette:</span>
-              <button type="button" data-palette="magma" aria-pressed="true" class="palette-btn px-gutter-xs py-0.5 rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm transition-colors duration-state-change">Magma</button>
-              <button type="button" data-palette="arctic" aria-pressed="false" class="palette-btn px-gutter-xs py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change">Arctic</button>
-              <button type="button" data-palette="copper" aria-pressed="false" class="palette-btn px-gutter-xs py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change">Copper</button>
-              <button type="button" data-palette="ivory" aria-pressed="false" class="palette-btn px-gutter-xs py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label text-label-sm transition-colors duration-state-change">Ivory</button>
+            <div id="force-controls" class="font-label">
+              <label title="Push nearby moves apart. The force fades rapidly with distance.">
+                Repulsion
+                <input type="range" id="repulsion" min="0" max="100" value="48" aria-label="Repulsion">
+                <output for="repulsion" id="repulsion-value" class="font-mono">48%</output>
+              </label>
+              <label title="Pull displaced lines back toward their planned positions.">
+                Gravity
+                <input type="range" id="gravity" min="0" max="100" value="18" aria-label="Gravity">
+                <output for="gravity" id="gravity-value" class="font-mono">18%</output>
+              </label>
+              <label title="Adjust the horizontal and front-to-back distance between variations.">
+                Branch spread
+                <input type="range" id="branch-spread" min="40" max="180" value="100" aria-label="Branch spread">
+                <output for="branch-spread" id="branch-spread-value" class="font-mono">100%</output>
+              </label>
+              <label title="Adjust the fixed vertical space between successive half-moves.">
+                Level spacing
+                <input type="range" id="level-spacing" min="50" max="150" value="100" aria-label="Level spacing">
+                <output for="level-spacing" id="level-spacing-value" class="font-mono">100%</output>
+              </label>
+              <label class="line-filter" title="Show a move only when at least this many games followed its exact line.">
+                Minimum games
+                <input type="range" id="min-games" min="1" step="1" value="1" aria-label="Minimum games per line">
+                <output for="min-games" id="min-games-value" class="font-mono">1</output>
+              </label>
             </div>
           </div>
         </div>
 
+        <div class="relative flex-1 min-h-0 overflow-hidden">
+          <canvas id="tree-canvas" aria-label="Move tree. Drag to rotate, Shift-drag to pan, scroll to zoom, select a move to inspect." class="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+        </div>
         <!-- Bottom HUD Bar inside 3D Viewport -->
         <div class="relative z-10 p-gutter-lg flex flex-wrap items-end justify-between gap-gutter-md pointer-events-none">
           <!-- Selected Node Telemetry Card -->
@@ -257,14 +311,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <!-- Depth Slider -->
             <div class="pt-gutter-xs border-t border-outline-variant flex items-center gap-gutter-md">
               <label for="depth-slider" data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant whitespace-nowrap">Max Depth</label>
-              <input id="depth-slider" type="range" min="2" max="7" value="7" class="w-full h-1.5 bg-surface-container-highest rounded-sm cursor-pointer">
+              <input id="depth-slider" type="range" min="2" max="8" value="7" class="w-full h-1.5 bg-surface-container-highest rounded-sm cursor-pointer">
               <span id="depth-value" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">7</span>
             </div>
           </article>
 
           <!-- 3D Camera Controls -->
           <div class="pointer-events-auto flex items-center gap-gutter-xs p-gutter-xs rounded bg-surface-container border border-outline-variant">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline px-gutter-sm hidden sm:inline">Drag to orbit</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline px-gutter-sm hidden sm:inline" id="camera-help">Drag to rotate · Shift-drag to pan</span>
             <!-- COMPONENT: button-icon -->
             <button id="btn-zoom-in" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Zoom in 3D tree" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface hover:bg-surface-bright hover:text-primary transition-colors duration-state-change ease-state-change">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
@@ -299,8 +353,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <!-- 2. Interactive Chess Board -->
         <section aria-label="Current Chess Position" class="flex flex-col gap-gutter-sm">
           <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">
-            <div id="chess-board" class="grid grid-cols-8 aspect-square w-full rounded-sm overflow-hidden border border-outline-variant" role="grid" aria-label="Chess board">
-              <!-- 64 squares populated by JS -->
+            <div class="relative aspect-square w-full rounded-sm overflow-hidden border border-outline-variant">
+              <div id="chess-board" class="grid grid-cols-8 grid-rows-8 h-full" role="grid" aria-label="Chess board"></div>
+              <div id="board-pieces" aria-hidden="true"></div>
             </div>
           </div>
 
@@ -377,7 +432,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </section>
 
         <!-- 4. Repertoire Diagnostics: Eval × Win % Analysis View -->
-        <section aria-label="Eval and Win Rate Analysis" class="p-gutter-md rounded bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-sm">
+        <section id="diagnostics" aria-label="Eval and Win Rate Analysis" class="p-gutter-md rounded bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-sm">
           <div class="flex items-center justify-between gap-gutter-sm">
             <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Eval × Win % Analysis</h3>
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline">Click node to inspect</span>
@@ -428,8 +483,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <div class="w-full max-w-md rounded bg-surface-container border border-outline-variant p-gutter-xl flex flex-col gap-gutter-lg">
         <header class="flex items-start justify-between gap-gutter-md">
           <div class="flex flex-col gap-gutter-xs">
-            <h2 id="sync-modal-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Sync Player Games</h2>
-            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Import games from Chess.com and/or Lichess into the 3D repertoire tree.</p>
+            <h2 id="sync-modal-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Import My Games</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Check one or both profiles, then choose how many recent games to import. This replaces your tree until you refresh.</p>
           </div>
           <button id="btn-close-sync" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close sync dialog" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface hover:bg-surface-bright hover:text-primary transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
@@ -455,23 +510,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <input id="input-lichess" type="text" placeholder="e.g. DrNykterstein" class="w-full px-gutter-md py-gutter-sm rounded-sm bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline font-mono text-mono-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
           </div>
 
-          <!-- Import Target -->
-          <div class="flex flex-col gap-gutter-xs">
-            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Import Into</span>
-            <div class="grid grid-cols-2 gap-gutter-sm">
-              <label class="flex items-center gap-gutter-sm p-gutter-sm rounded-sm bg-surface-container-low border border-outline-variant cursor-pointer hover:border-primary">
-                <input type="radio" name="sync-target" value="own" checked class="text-primary-container bg-surface-container-lowest border-outline-variant focus:ring-primary">
-                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">My Repertoire</span>
-              </label>
-              <label class="flex items-center gap-gutter-sm p-gutter-sm rounded-sm bg-surface-container-low border border-outline-variant cursor-pointer hover:border-primary">
-                <input type="radio" name="sync-target" value="scout" class="text-primary-container bg-surface-container-lowest border-outline-variant focus:ring-primary">
-                <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Scout Opponent</span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Status Feedback -->
-          <p id="sync-status" data-design-text-token="body-sm" hidden class="font-body text-body-sm text-secondary"></p>
+          <label class="flex flex-col gap-gutter-xs font-body text-body-sm text-on-surface-variant">
+            Or choose a PGN file and enter one username above. The file stays on this device.
+            <input id="input-pgn" type="file" accept=".pgn" class="text-on-surface">
+          </label>
+          <div id="sync-options" class="flex flex-col gap-gutter-md" hidden></div>
+          <p id="sync-hint" class="font-body text-body-sm text-on-surface-variant" hidden>Profile totals may include games that can’t be imported. Only standard openings through move 4 are shown. Limit of 5,000 games per account.</p>
+          <progress id="sync-progress" aria-label="Games downloaded" hidden></progress>
+          <p id="sync-local" class="font-body text-body-sm text-primary" hidden>Start the local server with <code>node scripts/serve.mjs</code> and <a class="underline" href="http://127.0.0.1:8080/">open ArborChess here</a> to sync.</p>
+          <p id="sync-status" role="status" data-design-text-token="body-sm" hidden class="font-body text-body-sm text-secondary"></p>
 
           <!-- Actions -->
           <footer class="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
@@ -480,7 +527,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </button>
             <button id="btn-submit-sync" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary transition-colors duration-state-change">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cloud_download</span>
-              <span data-design-text-token="label-lg">Import Games</span>
+              <span id="sync-action" data-design-text-token="label-lg">Check Profiles</span>
             </button>
           </footer>
         </form>
@@ -490,137 +537,93 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
   <script>
     // =========================================================================
-    // 1. CHESS REPERTOIRE TREE DATA (Own Repertoire + Scout Opponent)
-    // =========================================================================
-    const REPERTOIRE_DATA = {
-      own: {
+    // 1. Personal repertoire (sample until import)
+    let repertoire = {
         player: 'Elena_V',
         elo: '2140',
         white: {
           gamesLabel: '· 840 games (White)',
           defaultSelected: 'qgd_nf6',
           nodes: [
-            { id: 'root', parent: null, move: 'Start', ply: 0, eco: 'A00', name: 'Starting Position', games: 840, winRate: 53.1, drawRate: 26.4, eval: '+0.15', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lastMove: null, pos: [0, -140, 0] },
+            { id: 'root', parent: null, move: 'Start', ply: 0, eco: 'A00', name: 'Starting Position', games: 840, winRate: 53.1, drawRate: 26.4, eval: '+0.15', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lastMove: null },
             // Ply 1
-            { id: 'd4', parent: 'root', move: '1. d4', ply: 1, eco: 'A40', name: "Queen's Pawn Game", games: 520, winRate: 55.4, drawRate: 27.1, eval: '+0.22', fen: 'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1', lastMove: ['d2','d4'], pos: [-95, -90, 25] },
-            { id: 'e4', parent: 'root', move: '1. e4', ply: 1, eco: 'B00', name: "King's Pawn Game", games: 240, winRate: 51.2, drawRate: 24.8, eval: '+0.18', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1', lastMove: ['e2','e4'], pos: [105, -90, -20] },
-            { id: 'c4', parent: 'root', move: '1. c4', ply: 1, eco: 'A10', name: 'English Opening', games: 80, winRate: 44.5, drawRate: 28.0, eval: '-0.19', fen: 'rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1', lastMove: ['c2','c4'], pos: [15, -90, 110] },
+            { id: 'd4', parent: 'root', move: '1. d4', ply: 1, eco: 'A40', name: "Queen's Pawn Game", games: 520, winRate: 55.4, drawRate: 27.1, eval: '+0.22', fen: 'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1', lastMove: ['d2','d4'] },
+            { id: 'e4', parent: 'root', move: '1. e4', ply: 1, eco: 'B00', name: "King's Pawn Game", games: 240, winRate: 51.2, drawRate: 24.8, eval: '+0.18', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1', lastMove: ['e2','e4'] },
+            { id: 'c4', parent: 'root', move: '1. c4', ply: 1, eco: 'A10', name: 'English Opening', games: 80, winRate: 44.5, drawRate: 28.0, eval: '-0.19', fen: 'rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq c3 0 1', lastMove: ['c2','c4'] },
 
             // Ply 2 under d4
-            { id: 'd4_d5', parent: 'd4', move: '1... d5', ply: 2, eco: 'D00', name: 'Closed Game', games: 310, winRate: 56.1, drawRate: 28.0, eval: '+0.20', fen: 'rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq d6 0 2', lastMove: ['d7','d5'], pos: [-140, -40, 45] },
-            { id: 'd4_nf6', parent: 'd4', move: '1... Nf6', ply: 2, eco: 'A45', name: 'Indian Defense', games: 210, winRate: 54.0, drawRate: 25.5, eval: '+0.25', fen: 'rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 1 2', lastMove: ['g8','f6'], pos: [-55, -40, -60] },
+            { id: 'd4_d5', parent: 'd4', move: '1... d5', ply: 2, eco: 'D00', name: 'Closed Game', games: 310, winRate: 56.1, drawRate: 28.0, eval: '+0.20', fen: 'rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq d6 0 2', lastMove: ['d7','d5'] },
+            { id: 'd4_nf6', parent: 'd4', move: '1... Nf6', ply: 2, eco: 'A45', name: 'Indian Defense', games: 210, winRate: 54.0, drawRate: 25.5, eval: '+0.25', fen: 'rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 1 2', lastMove: ['g8','f6'] },
 
             // Ply 3 under d4_d5
-            { id: 'd4_d5_c4', parent: 'd4_d5', move: '2. c4', ply: 3, eco: 'D06', name: "Queen's Gambit", games: 285, winRate: 57.2, drawRate: 27.4, eval: '+0.24', fen: 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2', lastMove: ['c2','c4'], pos: [-165, 10, 65] },
-            { id: 'd4_d5_bf4', parent: 'd4_d5', move: '2. Bf4', ply: 3, eco: 'D02', name: 'London System', games: 25, winRate: 41.2, drawRate: 30.0, eval: '-0.28', fen: 'rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b KQkq - 1 2', lastMove: ['c1','f4'], pos: [-110, 10, 120] },
+            { id: 'd4_d5_c4', parent: 'd4_d5', move: '2. c4', ply: 3, eco: 'D06', name: "Queen's Gambit", games: 285, winRate: 57.2, drawRate: 27.4, eval: '+0.24', fen: 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2', lastMove: ['c2','c4'] },
+            { id: 'd4_d5_bf4', parent: 'd4_d5', move: '2. Bf4', ply: 3, eco: 'D02', name: 'London System', games: 25, winRate: 41.2, drawRate: 30.0, eval: '-0.28', fen: 'rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b KQkq - 1 2', lastMove: ['c1','f4'] },
 
             // Ply 4 under d4_d5_c4
-            { id: 'qgd_e6', parent: 'd4_d5_c4', move: '2... e6', ply: 4, eco: 'D30', name: "Queen's Gambit Declined", games: 190, winRate: 55.8, drawRate: 28.4, eval: '+0.21', fen: 'rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['e7','e6'], pos: [-185, 60, 40] },
-            { id: 'slav_c6', parent: 'd4_d5_c4', move: '2... c6', ply: 4, eco: 'D10', name: 'Slav Defense', games: 95, winRate: 59.5, drawRate: 25.0, eval: '+0.29', fen: 'rnbqkbnr/pp2pppp/2p5/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['c7','c6'], pos: [-125, 60, 105] },
+            { id: 'qgd_e6', parent: 'd4_d5_c4', move: '2... e6', ply: 4, eco: 'D30', name: "Queen's Gambit Declined", games: 190, winRate: 55.8, drawRate: 28.4, eval: '+0.21', fen: 'rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['e7','e6'] },
+            { id: 'slav_c6', parent: 'd4_d5_c4', move: '2... c6', ply: 4, eco: 'D10', name: 'Slav Defense', games: 95, winRate: 59.5, drawRate: 25.0, eval: '+0.29', fen: 'rnbqkbnr/pp2pppp/2p5/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['c7','c6'] },
 
             // Ply 5 & 6 QGD
-            { id: 'qgd_nc3', parent: 'qgd_e6', move: '3. Nc3', ply: 5, eco: 'D35', name: 'QGD: Three Knights', games: 175, winRate: 56.0, drawRate: 28.0, eval: '+0.22', fen: 'rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3', lastMove: ['b1','c3'], pos: [-195, 110, 15] },
-            { id: 'qgd_nf6', parent: 'qgd_nc3', move: '3... Nf6', ply: 6, eco: 'D37', name: "Queen's Gambit Declined", games: 158, winRate: 54.2, drawRate: 28.4, eval: '+0.21', fen: 'rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4', lastMove: ['g8','f6'], pos: [-205, 155, -10], transposeTo: 'd4_nf6' },
-            { id: 'qgd_bg5', parent: 'qgd_nf6', move: '4. Bg5', ply: 7, eco: 'D53', name: 'QGD: Classical Variation', games: 112, winRate: 57.1, drawRate: 26.8, eval: '+0.24', fen: 'rnbqkb1r/ppp2ppp/4pn2/3p2B1/2PP4/2N5/PP2PPPP/R2QKBNR b KQkq - 3 4', lastMove: ['c1','g5'], pos: [-225, 195, -35] },
-            { id: 'qgd_nf3', parent: 'qgd_nf6', move: '4. Nf3', ply: 7, eco: 'D37', name: 'QGD: Harrwitz / 4.Nf3', games: 46, winRate: 42.5, drawRate: 26.0, eval: '+0.38', fen: 'rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 3 4', lastMove: ['g1','f3'], pos: [-165, 195, 25] },
+            { id: 'qgd_nc3', parent: 'qgd_e6', move: '3. Nc3', ply: 5, eco: 'D35', name: 'QGD: Three Knights', games: 175, winRate: 56.0, drawRate: 28.0, eval: '+0.22', fen: 'rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3', lastMove: ['b1','c3'] },
+            { id: 'qgd_nf6', parent: 'qgd_nc3', move: '3... Nf6', ply: 6, eco: 'D37', name: "Queen's Gambit Declined", games: 158, winRate: 54.2, drawRate: 28.4, eval: '+0.21', fen: 'rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4', lastMove: ['g8','f6'], transposeTo: 'd4_nf6' },
+            { id: 'qgd_bg5', parent: 'qgd_nf6', move: '4. Bg5', ply: 7, eco: 'D53', name: 'QGD: Classical Variation', games: 112, winRate: 57.1, drawRate: 26.8, eval: '+0.24', fen: 'rnbqkb1r/ppp2ppp/4pn2/3p2B1/2PP4/2N5/PP2PPPP/R2QKBNR b KQkq - 3 4', lastMove: ['c1','g5'] },
+            { id: 'qgd_nf3', parent: 'qgd_nf6', move: '4. Nf3', ply: 7, eco: 'D37', name: 'QGD: Harrwitz / 4.Nf3', games: 46, winRate: 42.5, drawRate: 26.0, eval: '+0.38', fen: 'rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 3 4', lastMove: ['g1','f3'] },
 
             // Indian branch
-            { id: 'ind_c4', parent: 'd4_nf6', move: '2. c4', ply: 3, eco: 'A50', name: 'Indian: 2.c4', games: 195, winRate: 55.2, drawRate: 25.0, eval: '+0.26', fen: 'rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2', lastMove: ['c2','c4'], pos: [-45, 10, -85] },
-            { id: 'ind_g6', parent: 'ind_c4', move: '2... g6', ply: 4, eco: 'E60', name: "King's Indian Defense", games: 110, winRate: 58.1, drawRate: 22.7, eval: '+0.32', fen: 'rnbqkb1r/pppppp1p/5np1/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['g7','g6'], pos: [-20, 60, -125] },
-            { id: 'ind_e6', parent: 'ind_c4', move: '2... e6', ply: 4, eco: 'E00', name: 'Nimzo / QID Complex', games: 85, winRate: 51.8, drawRate: 28.2, eval: '+0.19', fen: 'rnbqkb1r/pppp1ppp/4pn2/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['e7','e6'], pos: [-85, 60, -70], transposeTo: 'qgd_nf6' },
+            { id: 'ind_c4', parent: 'd4_nf6', move: '2. c4', ply: 3, eco: 'A50', name: 'Indian: 2.c4', games: 195, winRate: 55.2, drawRate: 25.0, eval: '+0.26', fen: 'rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2', lastMove: ['c2','c4'] },
+            { id: 'ind_g6', parent: 'ind_c4', move: '2... g6', ply: 4, eco: 'E60', name: "King's Indian Defense", games: 110, winRate: 58.1, drawRate: 22.7, eval: '+0.32', fen: 'rnbqkb1r/pppppp1p/5np1/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['g7','g6'] },
+            { id: 'ind_e6', parent: 'ind_c4', move: '2... e6', ply: 4, eco: 'E00', name: 'Nimzo / QID Complex', games: 85, winRate: 51.8, drawRate: 28.2, eval: '+0.19', fen: 'rnbqkb1r/pppp1ppp/4pn2/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['e7','e6'], transposeTo: 'qgd_nf6' },
 
             // e4 branch
-            { id: 'e4_c5', parent: 'e4', move: '1... c5', ply: 2, eco: 'B20', name: 'Sicilian Defense', games: 145, winRate: 53.0, drawRate: 23.5, eval: '+0.22', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2', lastMove: ['c7','c5'], pos: [135, -40, -45] },
-            { id: 'e4_e5', parent: 'e4', move: '1... e5', ply: 2, eco: 'C20', name: 'Open Game', games: 95, winRate: 44.0, drawRate: 25.0, eval: '+0.31', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2', lastMove: ['e7','e5'], pos: [95, -40, 35] },
-            { id: 'sic_nf3', parent: 'e4_c5', move: '2. Nf3', ply: 3, eco: 'B27', name: 'Sicilian: Open', games: 120, winRate: 54.2, drawRate: 24.0, eval: '+0.25', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', lastMove: ['g1','f3'], pos: [160, 10, -75] },
-            { id: 'sic_d6', parent: 'sic_nf3', move: '2... d6', ply: 4, eco: 'B50', name: 'Sicilian: 2...d6', games: 82, winRate: 56.1, drawRate: 22.0, eval: '+0.28', fen: 'rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3', lastMove: ['d7','d6'], pos: [185, 60, -100] }
+            { id: 'e4_c5', parent: 'e4', move: '1... c5', ply: 2, eco: 'B20', name: 'Sicilian Defense', games: 145, winRate: 53.0, drawRate: 23.5, eval: '+0.22', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2', lastMove: ['c7','c5'] },
+            { id: 'e4_e5', parent: 'e4', move: '1... e5', ply: 2, eco: 'C20', name: 'Open Game', games: 95, winRate: 44.0, drawRate: 25.0, eval: '+0.31', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2', lastMove: ['e7','e5'] },
+            { id: 'sic_nf3', parent: 'e4_c5', move: '2. Nf3', ply: 3, eco: 'B27', name: 'Sicilian: Open', games: 120, winRate: 54.2, drawRate: 24.0, eval: '+0.25', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', lastMove: ['g1','f3'] },
+            { id: 'sic_d6', parent: 'sic_nf3', move: '2... d6', ply: 4, eco: 'B50', name: 'Sicilian: 2...d6', games: 82, winRate: 56.1, drawRate: 22.0, eval: '+0.28', fen: 'rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3', lastMove: ['d7','d6'] }
           ]
         },
         black: {
           gamesLabel: '· 780 games (Black)',
           defaultSelected: 'b_najdorf_nf6',
           nodes: [
-            { id: 'root', parent: null, move: 'Start', ply: 0, eco: 'A00', name: 'Starting Position', games: 780, winRate: 49.6, drawRate: 24.8, eval: '+0.15', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lastMove: null, pos: [0, -140, 0] },
+            { id: 'root', parent: null, move: 'Start', ply: 0, eco: 'A00', name: 'Starting Position', games: 780, winRate: 49.6, drawRate: 24.8, eval: '+0.15', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lastMove: null },
             // Ply 1 (Opponent)
-            { id: 'b_e4', parent: 'root', move: '1. e4', ply: 1, eco: 'B00', name: "Facing 1. e4", games: 460, winRate: 50.8, drawRate: 23.2, eval: '+0.16', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1', lastMove: ['e2','e4'], pos: [-95, -90, -25] },
-            { id: 'b_d4', parent: 'root', move: '1. d4', ply: 1, eco: 'A40', name: "Facing 1. d4", games: 320, winRate: 48.0, drawRate: 27.1, eval: '+0.18', fen: 'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1', lastMove: ['d2','d4'], pos: [95, -90, 35] },
+            { id: 'b_e4', parent: 'root', move: '1. e4', ply: 1, eco: 'B00', name: "Facing 1. e4", games: 460, winRate: 50.8, drawRate: 23.2, eval: '+0.16', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1', lastMove: ['e2','e4'] },
+            { id: 'b_d4', parent: 'root', move: '1. d4', ply: 1, eco: 'A40', name: "Facing 1. d4", games: 320, winRate: 48.0, drawRate: 27.1, eval: '+0.18', fen: 'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1', lastMove: ['d2','d4'] },
 
             // Ply 2 under 1. e4 (Player's Black moves)
-            { id: 'b_c5', parent: 'b_e4', move: '1... c5', ply: 2, eco: 'B20', name: 'Sicilian Defense', games: 315, winRate: 53.6, drawRate: 21.5, eval: '+0.21', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2', lastMove: ['c7','c5'], pos: [-135, -40, -50] },
-            { id: 'b_e6', parent: 'b_e4', move: '1... e6', ply: 2, eco: 'C00', name: 'French Defense', games: 145, winRate: 44.8, drawRate: 26.8, eval: '+0.19', fen: 'rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', lastMove: ['e7','e6'], pos: [-55, -40, 45] },
+            { id: 'b_c5', parent: 'b_e4', move: '1... c5', ply: 2, eco: 'B20', name: 'Sicilian Defense', games: 315, winRate: 53.6, drawRate: 21.5, eval: '+0.21', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2', lastMove: ['c7','c5'] },
+            { id: 'b_e6', parent: 'b_e4', move: '1... e6', ply: 2, eco: 'C00', name: 'French Defense', games: 145, winRate: 44.8, drawRate: 26.8, eval: '+0.19', fen: 'rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', lastMove: ['e7','e6'] },
 
             // Sicilian branch
-            { id: 'b_sic_nf3', parent: 'b_c5', move: '2. Nf3', ply: 3, eco: 'B27', name: 'Open Sicilian', games: 245, winRate: 55.1, drawRate: 20.8, eval: '+0.23', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', lastMove: ['g1','f3'], pos: [-160, 10, -75] },
-            { id: 'b_sic_c3', parent: 'b_c5', move: '2. c3', ply: 3, eco: 'B22', name: 'Sicilian Alapin', games: 70, winRate: 48.5, drawRate: 24.0, eval: '+0.14', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/2P5/PP1P1PPP/RNBQKBNR b KQkq - 0 2', lastMove: ['c2','c3'], pos: [-100, 10, -120] },
-            { id: 'b_alap_d5', parent: 'b_sic_c3', move: '2... d5', ply: 4, eco: 'B22', name: 'Alapin: 2...d5', games: 70, winRate: 43.2, drawRate: 23.0, eval: '+0.26', fen: 'rnbqkbnr/ppp1pppp/8/3p4/4P3/2P5/PP1P1PPP/RNBQKBNR w KQkq d6 0 3', lastMove: ['d7','d5'], pos: [-115, 65, -155] },
+            { id: 'b_sic_nf3', parent: 'b_c5', move: '2. Nf3', ply: 3, eco: 'B27', name: 'Open Sicilian', games: 245, winRate: 55.1, drawRate: 20.8, eval: '+0.23', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', lastMove: ['g1','f3'] },
+            { id: 'b_sic_c3', parent: 'b_c5', move: '2. c3', ply: 3, eco: 'B22', name: 'Sicilian Alapin', games: 70, winRate: 48.5, drawRate: 24.0, eval: '+0.14', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/2P5/PP1P1PPP/RNBQKBNR b KQkq - 0 2', lastMove: ['c2','c3'] },
+            { id: 'b_alap_d5', parent: 'b_sic_c3', move: '2... d5', ply: 4, eco: 'B22', name: 'Alapin: 2...d5', games: 70, winRate: 43.2, drawRate: 23.0, eval: '+0.26', fen: 'rnbqkbnr/ppp1pppp/8/3p4/4P3/2P5/PP1P1PPP/RNBQKBNR w KQkq d6 0 3', lastMove: ['d7','d5'] },
 
-            { id: 'b_sic_d6', parent: 'b_sic_nf3', move: '2... d6', ply: 4, eco: 'B50', name: 'Sicilian: 2...d6', games: 185, winRate: 56.8, drawRate: 19.5, eval: '+0.25', fen: 'rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3', lastMove: ['d7','d6'], pos: [-180, 60, -55] },
-            { id: 'b_sic_nc6', parent: 'b_sic_nf3', move: '2... Nc6', ply: 4, eco: 'B30', name: 'Sicilian: 2...Nc6', games: 60, winRate: 49.5, drawRate: 25.0, eval: '+0.12', fen: 'r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', lastMove: ['b8','c6'], pos: [-140, 60, -15] },
-            { id: 'b_sic_d4', parent: 'b_sic_d6', move: '3. d4', ply: 5, eco: 'B54', name: 'Open Sicilian: 3.d4', games: 170, winRate: 57.6, drawRate: 19.0, eval: '+0.27', fen: 'rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq d3 0 3', lastMove: ['d2','d4'], pos: [-195, 110, -40] },
-            { id: 'b_sic_cxd4', parent: 'b_sic_d4', move: '3... cxd4', ply: 6, eco: 'B56', name: 'Sicilian Exchange', games: 168, winRate: 57.8, drawRate: 18.8, eval: '+0.26', fen: 'rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4', lastMove: ['c5','d4'], pos: [-210, 155, -25] },
-            { id: 'b_sic_nxd4', parent: 'b_sic_cxd4', move: '4. Nxd4', ply: 7, eco: 'B56', name: 'Open Sicilian: 4.Nxd4', games: 165, winRate: 58.0, drawRate: 18.5, eval: '+0.26', fen: 'rnbqkbnr/pp2pppp/3p4/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4', lastMove: ['f3','d4'], pos: [-220, 195, -10] },
-            { id: 'b_najdorf_nf6', parent: 'b_sic_nxd4', move: '4... Nf6', ply: 8, eco: 'B90', name: 'Sicilian Najdorf', games: 160, winRate: 58.8, drawRate: 18.2, eval: '+0.28', fen: 'rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5', lastMove: ['g8','f6'], pos: [-235, 230, 10] },
+            { id: 'b_sic_d6', parent: 'b_sic_nf3', move: '2... d6', ply: 4, eco: 'B50', name: 'Sicilian: 2...d6', games: 185, winRate: 56.8, drawRate: 19.5, eval: '+0.25', fen: 'rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3', lastMove: ['d7','d6'] },
+            { id: 'b_sic_nc6', parent: 'b_sic_nf3', move: '2... Nc6', ply: 4, eco: 'B30', name: 'Sicilian: 2...Nc6', games: 60, winRate: 49.5, drawRate: 25.0, eval: '+0.12', fen: 'r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', lastMove: ['b8','c6'] },
+            { id: 'b_sic_d4', parent: 'b_sic_d6', move: '3. d4', ply: 5, eco: 'B54', name: 'Open Sicilian: 3.d4', games: 170, winRate: 57.6, drawRate: 19.0, eval: '+0.27', fen: 'rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq d3 0 3', lastMove: ['d2','d4'] },
+            { id: 'b_sic_cxd4', parent: 'b_sic_d4', move: '3... cxd4', ply: 6, eco: 'B56', name: 'Sicilian Exchange', games: 168, winRate: 57.8, drawRate: 18.8, eval: '+0.26', fen: 'rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4', lastMove: ['c5','d4'] },
+            { id: 'b_sic_nxd4', parent: 'b_sic_cxd4', move: '4. Nxd4', ply: 7, eco: 'B56', name: 'Open Sicilian: 4.Nxd4', games: 165, winRate: 58.0, drawRate: 18.5, eval: '+0.26', fen: 'rnbqkbnr/pp2pppp/3p4/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4', lastMove: ['f3','d4'] },
+            { id: 'b_najdorf_nf6', parent: 'b_sic_nxd4', move: '4... Nf6', ply: 8, eco: 'B90', name: 'Sicilian Najdorf', games: 160, winRate: 58.8, drawRate: 18.2, eval: '+0.28', fen: 'rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5', lastMove: ['g8','f6'] },
 
             // French branch
-            { id: 'b_fr_d4', parent: 'b_e6', move: '2. d4', ply: 3, eco: 'C00', name: 'French: 2.d4', games: 130, winRate: 45.2, drawRate: 27.0, eval: '+0.18', fen: 'rnbqkbnr/pppp1ppp/4p3/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3 0 2', lastMove: ['d2','d4'], pos: [-45, 10, 75] },
-            { id: 'b_fr_d5', parent: 'b_fr_d4', move: '2... d5', ply: 4, eco: 'C01', name: 'French Main Line', games: 128, winRate: 45.5, drawRate: 27.2, eval: '+0.17', fen: 'rnbqkbnr/ppp2ppp/4p3/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq d6 0 3', lastMove: ['d7','d5'], pos: [-35, 65, 105] },
+            { id: 'b_fr_d4', parent: 'b_e6', move: '2. d4', ply: 3, eco: 'C00', name: 'French: 2.d4', games: 130, winRate: 45.2, drawRate: 27.0, eval: '+0.18', fen: 'rnbqkbnr/pppp1ppp/4p3/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3 0 2', lastMove: ['d2','d4'] },
+            { id: 'b_fr_d5', parent: 'b_fr_d4', move: '2... d5', ply: 4, eco: 'C01', name: 'French Main Line', games: 128, winRate: 45.5, drawRate: 27.2, eval: '+0.17', fen: 'rnbqkbnr/ppp2ppp/4p3/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq d6 0 3', lastMove: ['d7','d5'] },
 
             // Ply 2 under 1. d4 (Player's Black moves)
-            { id: 'b_d4_nf6', parent: 'b_d4', move: '1... Nf6', ply: 2, eco: 'A45', name: 'Indian Defense', games: 265, winRate: 51.2, drawRate: 27.5, eval: '+0.22', fen: 'rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 1 2', lastMove: ['g8','f6'], pos: [125, -40, 55] },
-            { id: 'b_d4_f5', parent: 'b_d4', move: '1... f5', ply: 2, eco: 'A80', name: 'Dutch Defense', games: 55, winRate: 39.4, drawRate: 25.0, eval: '-0.24', fen: 'rnbqkbnr/ppppp1pp/8/5p2/3P4/8/PPP1PPPP/RNBQKBNR w KQkq f6 0 2', lastMove: ['f7','f5'], pos: [70, -40, 110] },
+            { id: 'b_d4_nf6', parent: 'b_d4', move: '1... Nf6', ply: 2, eco: 'A45', name: 'Indian Defense', games: 265, winRate: 51.2, drawRate: 27.5, eval: '+0.22', fen: 'rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 1 2', lastMove: ['g8','f6'] },
+            { id: 'b_d4_f5', parent: 'b_d4', move: '1... f5', ply: 2, eco: 'A80', name: 'Dutch Defense', games: 55, winRate: 39.4, drawRate: 25.0, eval: '-0.24', fen: 'rnbqkbnr/ppppp1pp/8/5p2/3P4/8/PPP1PPPP/RNBQKBNR w KQkq f6 0 2', lastMove: ['f7','f5'] },
 
             // Nimzo / KID under 1... Nf6
-            { id: 'b_ind_c4', parent: 'b_d4_nf6', move: '2. c4', ply: 3, eco: 'A50', name: 'Indian: 2.c4', games: 240, winRate: 51.8, drawRate: 27.2, eval: '+0.21', fen: 'rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2', lastMove: ['c2','c4'], pos: [145, 10, 80] },
-            { id: 'b_ind_e6', parent: 'b_ind_c4', move: '2... e6', ply: 4, eco: 'E00', name: 'Nimzo-Indian Setup', games: 140, winRate: 48.0, drawRate: 29.0, eval: '+0.24', fen: 'rnbqkb1r/pppp1ppp/4pn2/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['e7','e6'], pos: [165, 60, 50], transposeTo: 'b_fr_d5' },
-            { id: 'b_ind_g6', parent: 'b_ind_c4', move: '2... g6', ply: 4, eco: 'E60', name: "King's Indian Defense", games: 100, winRate: 57.0, drawRate: 24.5, eval: '+0.18', fen: 'rnbqkb1r/pppppp1p/5np1/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['g7','g6'], pos: [120, 60, 115] },
-            { id: 'b_nimzo_nc3', parent: 'b_ind_e6', move: '3. Nc3', ply: 5, eco: 'E20', name: 'Nimzo-Indian: 3.Nc3', games: 115, winRate: 46.5, drawRate: 28.5, eval: '+0.25', fen: 'rnbqkb1r/pppp1ppp/4pn2/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3', lastMove: ['b1','c3'], pos: [185, 110, 35] },
-            { id: 'b_nimzo_bb4', parent: 'b_nimzo_nc3', move: '3... Bb4', ply: 6, eco: 'E20', name: 'Nimzo-Indian Defense', games: 115, winRate: 42.8, drawRate: 28.0, eval: '+0.28', fen: 'rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4', lastMove: ['f8','b4'], pos: [205, 155, 20] },
-            { id: 'b_kid_nc3', parent: 'b_ind_g6', move: '3. Nc3', ply: 5, eco: 'E60', name: 'KID: 3.Nc3', games: 92, winRate: 57.6, drawRate: 24.0, eval: '+0.19', fen: 'rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3', lastMove: ['b1','c3'], pos: [110, 110, 145] },
-            { id: 'b_kid_bg7', parent: 'b_kid_nc3', move: '3... Bg7', ply: 6, eco: 'E60', name: "King's Indian: 3...Bg7", games: 90, winRate: 58.2, drawRate: 23.5, eval: '+0.21', fen: 'rnbqk2r/ppppppbp/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4', lastMove: ['f8','g7'], pos: [100, 155, 170] }
+            { id: 'b_ind_c4', parent: 'b_d4_nf6', move: '2. c4', ply: 3, eco: 'A50', name: 'Indian: 2.c4', games: 240, winRate: 51.8, drawRate: 27.2, eval: '+0.21', fen: 'rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2', lastMove: ['c2','c4'] },
+            { id: 'b_ind_e6', parent: 'b_ind_c4', move: '2... e6', ply: 4, eco: 'E00', name: 'Nimzo-Indian Setup', games: 140, winRate: 48.0, drawRate: 29.0, eval: '+0.24', fen: 'rnbqkb1r/pppp1ppp/4pn2/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['e7','e6'], transposeTo: 'b_fr_d5' },
+            { id: 'b_ind_g6', parent: 'b_ind_c4', move: '2... g6', ply: 4, eco: 'E60', name: "King's Indian Defense", games: 100, winRate: 57.0, drawRate: 24.5, eval: '+0.18', fen: 'rnbqkb1r/pppppp1p/5np1/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['g7','g6'] },
+            { id: 'b_nimzo_nc3', parent: 'b_ind_e6', move: '3. Nc3', ply: 5, eco: 'E20', name: 'Nimzo-Indian: 3.Nc3', games: 115, winRate: 46.5, drawRate: 28.5, eval: '+0.25', fen: 'rnbqkb1r/pppp1ppp/4pn2/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3', lastMove: ['b1','c3'] },
+            { id: 'b_nimzo_bb4', parent: 'b_nimzo_nc3', move: '3... Bb4', ply: 6, eco: 'E20', name: 'Nimzo-Indian Defense', games: 115, winRate: 42.8, drawRate: 28.0, eval: '+0.28', fen: 'rnbqk2r/pppp1ppp/4pn2/8/1bPP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4', lastMove: ['f8','b4'] },
+            { id: 'b_kid_nc3', parent: 'b_ind_g6', move: '3. Nc3', ply: 5, eco: 'E60', name: 'KID: 3.Nc3', games: 92, winRate: 57.6, drawRate: 24.0, eval: '+0.19', fen: 'rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3', lastMove: ['b1','c3'] },
+            { id: 'b_kid_bg7', parent: 'b_kid_nc3', move: '3... Bg7', ply: 6, eco: 'E60', name: "King's Indian: 3...Bg7", games: 90, winRate: 58.2, drawRate: 23.5, eval: '+0.21', fen: 'rnbqk2r/ppppppbp/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4', lastMove: ['f8','g7'] }
           ]
         }
-      },
-      scout: {
-        player: 'GM_Nakamura_Prep',
-        elo: '2780',
-        white: {
-          gamesLabel: '· 1,420 games (White)',
-          defaultSelected: 'sic_d6',
-          nodes: [
-            { id: 'root', parent: null, move: 'Start', ply: 0, eco: 'A00', name: 'Starting Position', games: 1420, winRate: 62.4, drawRate: 24.1, eval: '+0.15', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lastMove: null, pos: [0, -140, 0] },
-            { id: 'e4', parent: 'root', move: '1. e4', ply: 1, eco: 'B00', name: "King's Pawn Game", games: 980, winRate: 64.1, drawRate: 22.5, eval: '+0.20', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1', lastMove: ['e2','e4'], pos: [-90, -90, -25] },
-            { id: 'nf3', parent: 'root', move: '1. Nf3', ply: 1, eco: 'A04', name: 'Réti Opening', games: 440, winRate: 43.0, drawRate: 27.8, eval: '-0.21', fen: 'rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1', lastMove: ['g1','f3'], pos: [100, -90, 40] },
-            { id: 'e4_c5', parent: 'e4', move: '1... c5', ply: 2, eco: 'B20', name: 'Sicilian Defense', games: 560, winRate: 65.2, drawRate: 21.0, eval: '+0.24', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2', lastMove: ['c7','c5'], pos: [-135, -40, -50] },
-            { id: 'e4_e5', parent: 'e4', move: '1... e5', ply: 2, eco: 'C20', name: 'Ruy Lopez / Italian', games: 420, winRate: 62.5, drawRate: 24.5, eval: '+0.18', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2', lastMove: ['e7','e5'], pos: [-45, -40, 50] },
-            { id: 'sic_nf3', parent: 'e4_c5', move: '2. Nf3', ply: 3, eco: 'B27', name: 'Sicilian: Open', games: 490, winRate: 66.0, drawRate: 20.5, eval: '+0.26', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', lastMove: ['g1','f3'], pos: [-160, 10, -75] },
-            { id: 'sic_d6', parent: 'sic_nf3', move: '2... d6', ply: 4, eco: 'B50', name: 'Sicilian Najdorf Prep', games: 340, winRate: 67.4, drawRate: 19.2, eval: '+0.34', fen: 'rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3', lastMove: ['d7','d6'], pos: [-185, 65, -95] },
-            { id: 'sic_d4', parent: 'sic_d6', move: '3. d4', ply: 5, eco: 'B54', name: 'Open Sicilian', games: 315, winRate: 68.0, drawRate: 18.8, eval: '+0.36', fen: 'rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq d3 0 3', lastMove: ['d2','d4'], pos: [-200, 120, -110] },
-            { id: 'ruy_nf3', parent: 'e4_e5', move: '2. Nf3', ply: 3, eco: 'C40', name: "King's Knight", games: 390, winRate: 63.0, drawRate: 24.0, eval: '+0.19', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', lastMove: ['g1','f3'], pos: [-20, 10, 85] },
-            { id: 'ruy_nc6', parent: 'ruy_nf3', move: '2... Nc6', ply: 4, eco: 'C44', name: 'Ruy Lopez Complex', games: 365, winRate: 63.5, drawRate: 23.8, eval: '+0.20', fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', lastMove: ['b8','c6'], pos: [5, 65, 115] },
-            { id: 'reti_d5', parent: 'nf3', move: '1... d5', ply: 2, eco: 'A06', name: 'Réti: 1...d5', games: 280, winRate: 44.8, drawRate: 28.0, eval: '+0.33', fen: 'rnbqkbnr/ppp1pppp/8/3p4/8/5N2/PPPPPPPP/RNBQKB1R w KQkq d6 0 2', lastMove: ['d7','d5'], pos: [130, -40, 65] },
-            { id: 'reti_c4', parent: 'reti_d5', move: '2. c4', ply: 3, eco: 'A09', name: 'Réti Gambit', games: 230, winRate: 60.4, drawRate: 26.5, eval: '+0.18', fen: 'rnbqkbnr/ppp1pppp/8/3p4/2P5/5N2/PP1PPPPP/RNBQKB1R b KQkq c3 0 2', lastMove: ['c2','c4'], pos: [155, 10, 90] }
-          ]
-        },
-        black: {
-          gamesLabel: '· 1,180 games (Black)',
-          defaultSelected: 'sb_berlin_nf6',
-          nodes: [
-            { id: 'root', parent: null, move: 'Start', ply: 0, eco: 'A00', name: 'Starting Position', games: 1180, winRate: 58.2, drawRate: 26.4, eval: '+0.15', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lastMove: null, pos: [0, -140, 0] },
-            { id: 'sb_e4', parent: 'root', move: '1. e4', ply: 1, eco: 'B00', name: "Facing 1. e4", games: 720, winRate: 59.4, drawRate: 25.0, eval: '+0.18', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1', lastMove: ['e2','e4'], pos: [-90, -90, -25] },
-            { id: 'sb_d4', parent: 'root', move: '1. d4', ply: 1, eco: 'A40', name: "Facing 1. d4", games: 460, winRate: 56.4, drawRate: 28.5, eval: '+0.16', fen: 'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1', lastMove: ['d2','d4'], pos: [95, -90, 35] },
-            { id: 'sb_e5', parent: 'sb_e4', move: '1... e5', ply: 2, eco: 'C20', name: 'Open Game (Berlin)', games: 480, winRate: 60.2, drawRate: 26.0, eval: '+0.22', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2', lastMove: ['e7','e5'], pos: [-135, -40, -45] },
-            { id: 'sb_c5', parent: 'sb_e4', move: '1... c5', ply: 2, eco: 'B20', name: 'Sicilian Counter', games: 240, winRate: 57.8, drawRate: 22.8, eval: '+0.20', fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2', lastMove: ['c7','c5'], pos: [-45, -40, 40] },
-            { id: 'sb_ruy_nf3', parent: 'sb_e5', move: '2. Nf3', ply: 3, eco: 'C40', name: "King's Knight", games: 440, winRate: 60.5, drawRate: 25.8, eval: '+0.21', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', lastMove: ['g1','f3'], pos: [-155, 10, -70] },
-            { id: 'sb_ruy_nc6', parent: 'sb_ruy_nf3', move: '2... Nc6', ply: 4, eco: 'C44', name: '2...Nc6', games: 430, winRate: 60.8, drawRate: 25.5, eval: '+0.22', fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', lastMove: ['b8','c6'], pos: [-175, 65, -85] },
-            { id: 'sb_ruy_bb5', parent: 'sb_ruy_nc6', move: '3. Bb5', ply: 5, eco: 'C60', name: 'Ruy Lopez', games: 310, winRate: 61.2, drawRate: 26.0, eval: '+0.23', fen: 'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3', lastMove: ['f1','b5'], pos: [-195, 115, -100] },
-            { id: 'sb_berlin_nf6', parent: 'sb_ruy_bb5', move: '3... Nf6', ply: 6, eco: 'C65', name: 'Berlin Defense', games: 265, winRate: 62.4, drawRate: 26.8, eval: '+0.25', fen: 'r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4', lastMove: ['g8','f6'], pos: [-215, 165, -115] },
-            { id: 'sb_d4_nf6', parent: 'sb_d4', move: '1... Nf6', ply: 2, eco: 'A45', name: 'Indian Defense', games: 390, winRate: 57.8, drawRate: 28.0, eval: '+0.20', fen: 'rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 1 2', lastMove: ['g8','f6'], pos: [125, -40, 60] },
-            { id: 'sb_d4_f5', parent: 'sb_d4', move: '1... f5', ply: 2, eco: 'A80', name: 'Dutch Sideline', games: 70, winRate: 42.0, drawRate: 24.5, eval: '-0.22', fen: 'rnbqkbnr/ppppp1pp/8/5p2/3P4/8/PPP1PPPP/RNBQKBNR w KQkq f6 0 2', lastMove: ['f7','f5'], pos: [65, -40, 115] },
-            { id: 'sb_ind_c4', parent: 'sb_d4_nf6', move: '2. c4', ply: 3, eco: 'A50', name: 'Indian: 2.c4', games: 350, winRate: 58.2, drawRate: 27.6, eval: '+0.21', fen: 'rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2', lastMove: ['c2','c4'], pos: [145, 10, 85] },
-            { id: 'sb_kid_g6', parent: 'sb_ind_c4', move: '2... g6', ply: 4, eco: 'E60', name: "King's Indian Setup", games: 235, winRate: 59.5, drawRate: 25.0, eval: '+0.19', fen: 'rnbqkb1r/pppppp1p/5np1/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3', lastMove: ['g7','g6'], pos: [165, 65, 115] }
-          ]
-        }
-      }
     };
 
     // =========================================================================
@@ -662,30 +665,37 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     };
 
     let state = {
-      mode: 'own',
       color: 'white',
       lens: 'diagnostics',
       graphPalette: 'magma',
+      repulsion: 48,
+      gravity: 18,
+      branchSpread: 100,
+      levelSpacing: 100,
+      minGames: 1,
       maxDepth: 7,
       selectedId: 'qgd_nf6',
       hoveredId: null,
       boardFlipped: false,
-      yaw: -0.52,
-      pitch: 0.22,
-      zoom: 1.32,
+      yaw: 0,
+      pitch: 0,
+      zoom: 1,
       autoOrbit: false,
+      opening: null,
+      focusLine: false,
+      panX: 0, panY: 0,
+      revealSelection: true,
       projectedNodes: []
     };
 
     function getActiveDataset() {
-      const modeData = REPERTOIRE_DATA[state.mode];
-      const colorData = modeData[state.color];
+      const { player, elo } = repertoire;
+      const source = repertoire[state.color];
+      const opening = state.opening;
       return {
-        player: modeData.player,
-        elo: modeData.elo,
-        gamesLabel: colorData.gamesLabel,
-        defaultSelected: colorData.defaultSelected,
-        nodes: colorData.nodes
+        player, elo, ...source,
+        nodes: opening?.nodes ?? source.nodes,
+        defaultSelected: opening ? opening.defaultSelected ?? 'root' : source.defaultSelected,
       };
     }
 
@@ -703,8 +713,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       return path;
     }
 
+    function passesFilters(node) {
+      return node.ply === 0 || (node.ply <= state.maxDepth && node.games >= state.minGames);
+    }
+
     function getChildren(id) {
-      return getActiveDataset().nodes.filter(n => n.parent === id && n.ply <= state.maxDepth);
+      return getActiveDataset().nodes.filter(n => n.parent === id && passesFilters(n));
     }
 
     // =========================================================================
@@ -742,7 +756,43 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       return board;
     }
 
+    let chessground;
+
+    function boardPosition(node) {
+      return {
+        fen: node.fen,
+        orientation: state.boardFlipped ? 'black' : 'white',
+        lastMove: node.lastMove ?? undefined,
+      };
+    }
+
+    function mountBoard(Chessground) {
+      const styles = document.createElement('style');
+      const roles = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
+      styles.textContent = Object.entries(PIECE_SVG).map(([key, svg]) => {
+        const color = key === key.toLowerCase() ? 'black' : 'white';
+        const image = svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+        return `#board-pieces piece.${color}.${roles[key.toLowerCase()]} { background-image: url("data:image/svg+xml,${encodeURIComponent(image)}"); }`;
+      }).join('\n');
+      document.head.appendChild(styles);
+      const node = getNode(state.selectedId);
+      chessground = Chessground(document.getElementById('board-pieces'), {
+        ...boardPosition(node),
+        viewOnly: true,
+        coordinates: false,
+        drawable: { enabled: false, visible: false },
+        animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 160 },
+      });
+      renderSquares(node);
+    }
+
     function renderBoard(node) {
+      chessground?.set(boardPosition(node));
+      renderSquares(node);
+    }
+
+    // Keep the labeled grid accessible beneath Chessground and usable in the file demo.
+    function renderSquares(node) {
       const boardEl = document.getElementById('chess-board');
       const board = parseFenBoard(node.fen);
       const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
@@ -754,7 +804,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           const c = state.boardFlipped ? 7 - cIdx : cIdx;
           const isLight = (r + c) % 2 === 0;
           const sqName = files[c] + (8 - r);
-          const isHighlight = node.lastMove && (node.lastMove[0] === sqName || node.lastMove[1] === sqName);
+          const isHighlight = !chessground && node.lastMove?.includes(sqName);
           const piece = board[r][c];
           const bgClass = isLight ? 'bg-board-light' : 'bg-board-dark';
           const ringClass = isHighlight ? 'ring-2 ring-inset ring-board-highlight' : '';
@@ -766,7 +816,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           if (rIdx === 7) {
             html += `<span class="absolute bottom-0.5 right-1 font-mono text-label-sm ${isLight ? 'text-surface-container-lowest' : 'text-on-surface'} leading-none pointer-events-none">${files[c]}</span>`;
           }
-          if (piece && PIECE_SVG[piece]) {
+          if (!chessground && piece && PIECE_SVG[piece]) {
             html += PIECE_SVG[piece];
           }
           html += '</div>';
@@ -785,7 +835,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       // Algebraic Notation Strip above board
       const stripEl = document.getElementById('notation-strip');
       if (path.length <= 1) {
-        stripEl.innerHTML = `<span class="text-on-surface-variant font-mono text-mono-sm">Starting Position (1. d4 / 1. e4 / 1. c4)</span>`;
+        stripEl.innerHTML = `<span class="text-on-surface-variant font-mono text-mono-sm">Starting Position</span>`;
       } else {
         stripEl.innerHTML = path.slice(1).map((n) => {
           const isCurrent = n.id === node.id;
@@ -805,13 +855,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       document.getElementById('hud-eco').textContent = node.eco;
       document.getElementById('hud-opening').textContent = node.name;
       document.getElementById('hud-eval').textContent = node.eval;
-      document.getElementById('hud-stats').textContent = `${node.games} games · ${node.winRate}% White · ${node.drawRate}% Draw`;
+      document.getElementById('hud-stats').textContent = `${node.games} games · ${node.winRate}% ${repertoire.imported ? 'wins' : 'White'} · ${node.drawRate}% Draw`;
       document.getElementById('hud-depth-badge').textContent = `Ply ${node.ply}`;
 
       // Opening Statistics Breakdown Panel
       const ds = getActiveDataset();
       const totalGames = ds.nodes[0].games || 1;
-      const lossRate = Math.max(0, +(100 - node.winRate - node.drawRate).toFixed(1));
+      const lossRate = !node.games ? 0 : Math.max(0, +(100 - node.winRate - node.drawRate).toFixed(1));
       const sharePct = ((node.games / totalGames) * 100).toFixed(1);
       const baseElo = parseInt(ds.elo, 10) || 2100;
       const oppElo = baseElo + (node.ply * 7) - 12;
@@ -825,10 +875,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       document.getElementById('stat-draw-pct').textContent = `${node.drawRate}% D`;
       document.getElementById('stat-black-pct').textContent = `${lossRate}% L`;
       document.getElementById('stat-share').textContent = `${sharePct}%`;
-      document.getElementById('stat-opp-elo').textContent = `${oppElo}`;
-      document.getElementById('stat-perf').textContent = `${oppElo + perfDelta}`;
+      document.getElementById('stat-opp-elo').textContent = repertoire.imported ? '—' : `${oppElo}`;
+      document.getElementById('stat-perf').textContent = repertoire.imported ? '—' : `${oppElo + perfDelta}`;
 
-      // Position Evaluation Verdict (Engine Eval × Win Rate)
+      document.getElementById('position-verdict-box').hidden = !!repertoire.imported;
+      document.getElementById('diagnostics').hidden = !!repertoire.imported;
+      if (!repertoire.imported) renderDiagnostics(node, ds);
+
+      renderBoard(node);
+      renderContinuations(node);
+    }
+
+    function renderDiagnostics(node, ds) {
       function getPositionVerdict(n) {
         const ev = parseFloat(n.eval);
         if (ev <= -0.15) {
@@ -868,8 +926,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }
 
       // Populate Repertoire Diagnostics (Prune vs Study quick-jump lists)
-      const pruneNodes = ds.nodes.filter(n => n.ply > 0 && getPositionVerdict(n).type === 'prune');
-      const studyNodes = ds.nodes.filter(n => n.ply > 0 && getPositionVerdict(n).type === 'study');
+      const moves = ds.nodes.filter(n => n.ply > 0 && passesFilters(n));
+      const pruneNodes = moves.filter(n => getPositionVerdict(n).type === 'prune');
+      const studyNodes = moves.filter(n => getPositionVerdict(n).type === 'study');
 
       const pruneEl = document.getElementById('prune-list');
       const studyEl = document.getElementById('study-list');
@@ -923,7 +982,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <text x="${2}" y="${threshY + 3}" fill="#A08E7A" font-size="8" font-family="JetBrains Mono, monospace">46%</text>
       `;
 
-      ds.nodes.filter(n => n.ply > 0 && n.ply <= state.maxDepth).forEach(n => {
+      moves.forEach(n => {
         const ev = parseFloat(n.eval);
         const cx = mapX(ev).toFixed(1);
         const cy = mapY(n.winRate).toFixed(1);
@@ -941,17 +1000,21 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         el.addEventListener('click', () => selectNode(el.getAttribute('data-matrix-id')));
       });
 
-      // Render Chess Board
-      renderBoard(node);
+    }
 
-      // Render Continuations
+    function renderContinuations(node) {
       const children = getChildren(node.id);
       const listEl = document.getElementById('continuations-list');
       document.getElementById('branch-count').textContent = `${children.length} ${children.length === 1 ? 'line' : 'lines'}`;
 
       if (children.length === 0) {
-        listEl.innerHTML = `<div class="p-gutter-md rounded-sm bg-surface-container-low border border-outline-variant text-body-sm text-on-surface-variant">End of recorded repertoire branch at Ply ${node.ply}. Click any earlier move in the notation bar or 3D tree to explore alternatives.</div>`;
+        const hasReplies = getActiveDataset().nodes.some(n => n.parent === node.id);
+        listEl.classList.add('text-on-surface-variant');
+        listEl.textContent = !hasReplies ? 'End of this recorded line.'
+          : node.ply >= state.maxDepth ? 'Increase Max Depth to see later moves.'
+          : 'No continuations meet this minimum. Lower Minimum games to see more lines.';
       } else {
+        listEl.classList.remove('text-on-surface-variant');
         listEl.innerHTML = children.map(child => `
           <div
             role="button"
@@ -987,33 +1050,345 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     // =========================================================================
     // 5. 3D MATHEMATICAL TREE ENGINE (Pure Canvas 3D Projection)
     // =========================================================================
+    // The demo has aggregate branch statistics, so isolate complete sample lines by prefix.
+    function sampleOpenings(source, color) {
+      const roots = color === 'white'
+        ? ['qgd_e6', 'slav_c6', 'd4_d5_bf4', 'ind_g6', 'ind_e6', 'e4_c5', 'e4_e5', 'c4']
+        : ['b_c5', 'b_e6', 'b_d4_f5', 'b_ind_e6', 'b_ind_g6'];
+      const byId = new Map(source.nodes.map(n => [n.id, n]));
+      return roots.map(id => {
+        const anchor = byId.get(id);
+        const prefix = new Set();
+        for (let n = anchor; n; n = byId.get(n.parent)) prefix.add(n.id);
+        const ids = new Set([id]);
+        for (const n of source.nodes) if (ids.has(n.parent)) ids.add(n.id);
+        const nodes = source.nodes.filter(n => ids.has(n.id) || prefix.has(n.id)).map(n => ({
+          ...n, transposeTo: undefined,
+          ...(prefix.has(n.id) && { games: anchor.games, winRate: anchor.winRate, drawRate: anchor.drawRate }),
+        }));
+        return { name: anchor.name, games: anchor.games, nodes, defaultSelected: id };
+      }).sort((a, b) => b.games - a.games);
+    }
+
+    // Each vertical line has its own sunflower spiral of variations.
+    // Keep turning along the line, even when forks occur on different plies.
+    function growTree(nodes, settings = state) {
+      const children = new Map();
+      for (const n of nodes) {
+        if (!children.has(n.parent)) children.set(n.parent, []);
+        children.get(n.parent).push(n);
+      }
+      function measure(node) {
+        const forks = (children.get(node.id) ?? []).sort((a, b) => b.games - a.games).map(measure);
+        const leaves = forks.reduce((sum, fork) => sum + fork.leaves, 0) || 1;
+        return { node, forks, leaves };
+      }
+
+      const root = measure(nodes[0]);
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      const level = 80 * settings.levelSpacing / 100;
+      const points = [], columns = [];
+      let extent = 0, height = 0;
+
+      function placeLine(branch, parent, x, z, angle) {
+        const column = { parent: parent?.column, dx: 0, dz: 0, fx: 0, fz: 0, count: 0 };
+        columns.push(column);
+        extent = Math.max(extent, Math.hypot(x, z));
+        let area = 0;
+        while (branch) {
+          const { node, forks } = branch;
+          const point = { node, x, y: node.ply * level, z, parent, column, fx: 0, fz: 0 };
+          points.push(point);
+          column.count++;
+          height = Math.max(height, node.ply * 80);
+          for (const side of forks.slice(1)) {
+            // Disk area grows with leaf count. Start each smaller spiral
+            // facing outward so its first branch clears the parent line.
+            area += side.leaves;
+            const r = Math.sqrt(area);
+            placeLine(side, point, x + r * Math.cos(angle), z + r * Math.sin(angle), angle - goldenAngle / 4);
+            angle += goldenAngle;
+          }
+          parent = point;
+          branch = forks[0];
+        }
+      }
+      placeLine(root, null, 0, 0, -goldenAngle / 5);
+
+      // Fit against the unscaled layout so the camera doesn't undo slider changes.
+      const baseGap = Math.min(128, 780 / Math.max(1, extent));
+      const gap = baseGap * settings.branchSpread / 100;
+      for (const p of points) {
+        p.x *= gap;
+        p.z *= gap;
+        p.home = { x: p.x, z: p.z };
+      }
+      return { points, columns, gap, radius: extent * baseGap, height, rise: height * settings.levelSpacing / 100 };
+    }
+
+    // Each pair gets equal and opposite pushes. The cubic falloff reaches zero
+    // at the neighborhood boundary, so distant branches do not repel each other.
+    function repel(a, b, range, strength) {
+      const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+      const squared = dx * dx + dy * dy + dz * dz;
+      if (squared >= range * range) return;
+      const distance = Math.sqrt(squared);
+      const force = strength * (1 - distance / range) ** 3;
+      const k = distance ? force / distance : 0;
+      const x = distance ? dx * k : force, z = dz * k;
+      a.fx += x; a.fz += z;
+      b.fx -= x; b.fz -= z;
+    }
+
+    function relaxTree(tree, settings, cooling = 1) {
+      const points = tree.points;
+      const gravity = settings.gravity * 0.003;
+      const strength = settings.repulsion * 0.9;
+      // Smaller cells keep large imports local even in densely populated trees.
+      const range = Math.max(36, Math.min(170, 1350 / Math.cbrt(points.length)));
+      const cells = new Map();
+      for (const p of points) {
+        p.fx = p.fz = 0;
+        if (!strength) continue;
+        const cell = Math.floor(p.x / range) + 1024 * Math.floor(p.y / range) + 1048576 * Math.floor(p.z / range);
+        for (let i = -1; i <= 1; i++) {
+          for (let j = -1; j <= 1; j++) {
+            for (let k = -1; k <= 1; k++) {
+              const near = cells.get(cell + i + 1024 * j + 1048576 * k);
+              if (near) for (const q of near) repel(p, q, range, strength);
+            }
+          }
+        }
+        if (!cells.has(cell)) cells.set(cell, []);
+        cells.get(cell).push(p);
+      }
+
+      // Bound displacement equally in every direction around the spiral.
+      for (const col of tree.columns) col.fx = col.fz = 0;
+      for (const p of points) {
+        p.column.fx += p.fx;
+        p.column.fz += p.fz;
+      }
+      let movement = 0;
+      const limit = tree.gap * 0.4;
+      for (const col of tree.columns) {
+        if (!col.parent) continue;
+        const fx = col.fx / col.count - gravity * col.dx + 0.09 * (col.parent.dx - col.dx);
+        const fz = col.fz / col.count - gravity * col.dz + 0.09 * (col.parent.dz - col.dz);
+        const step = cooling * Math.min(0.52, 8 / Math.max(1, Math.hypot(fx, fz)));
+        let dx = col.dx + step * fx, dz = col.dz + step * fz;
+        const displacement = Math.hypot(dx, dz);
+        if (displacement > limit) {
+          dx *= limit / displacement;
+          dz *= limit / displacement;
+        }
+        movement = Math.max(movement, Math.abs(dx - col.dx), Math.abs(dz - col.dz));
+        col.dx = dx;
+        col.dz = dz;
+      }
+      for (const p of points) {
+        p.x = p.home.x + p.column.dx;
+        p.z = p.home.z + p.column.dz;
+      }
+      return movement;
+    }
+
+    function projectTree(tree, width, height, camera, points = tree.points) {
+      const { radius, height: baseHeight, rise } = tree;
+      const cosY = Math.cos(camera.yaw), sinY = Math.sin(camera.yaw);
+      const cosP = Math.cos(camera.pitch), sinP = Math.sin(camera.pitch);
+      // Keep the lens well outside the canopy throughout a full rotation.
+      const distance = Math.max(1200, 4.5 * Math.hypot(radius, baseHeight / 2));
+      const fit = Math.min(1.42, Math.max(0.24, (width - 108) / Math.max(1, radius * 2.1)),
+        Math.max(0.24, (height - 132) / Math.max(1, baseHeight + radius * 0.10)));
+      return points.map(({ node, x, y, z }) => {
+        const side = x * cosY - z * sinY;
+        const forward = x * sinY + z * cosY;
+        const up = y - rise / 2;
+        // Keep verticals parallel. Elevation changes screen Y only.
+        const depth = forward;
+        const scale = camera.zoom * fit * distance / (distance + depth);
+        return {
+          node, scale, z: depth,
+          sx: width / 2 + side * scale + camera.panX,
+          sy: height / 2 - 10 - (up * cosP + forward * sinP) * scale + camera.panY,
+        };
+      });
+    }
+
+    function nodeRadius(games, totalGames, scale) {
+      const share = Math.min(1, games / Math.max(1, totalGames));
+      const maxRadius = Math.max(6, Math.min(16, 14 * scale));
+      return 3 + (maxRadius - 3) * Math.sqrt(share);
+    }
+
     const canvas = document.getElementById('tree-canvas');
     const ctx = canvas.getContext('2d');
 
-    function project3D(x, y, z, width, height) {
-      const ny = -y;
-      const cosY = Math.cos(state.yaw);
-      const sinY = Math.sin(state.yaw);
-      const cosP = Math.cos(state.pitch);
-      const sinP = Math.sin(state.pitch);
+    const openingSelect = document.getElementById('opening-select');
+    let openings = [];
 
-      // Rotate Y
-      const x1 = x * cosY - z * sinY;
-      const z1 = x * sinY + z * cosY;
-      // Rotate X (pitch)
-      const y2 = ny * cosP - z1 * sinP;
-      const z2 = ny * sinP + z1 * cosP;
+    function resetBranches() {
+      state.yaw = 0;
+      state.pitch = 0;
+      state.zoom = 1;
+      state.panX = state.panY = 0;
+      state.hoveredId = null;
+      state.revealSelection = true;
+    }
 
-      const fov = 540 * state.zoom;
-      const depth = fov + z2 + 320;
-      const scale = Math.max(0.15, fov / depth);
+    const minGamesSlider = document.getElementById('min-games');
+    let requestedMinimum = 1;
 
-      return {
-        sx: width * 0.5 + x1 * scale,
-        sy: height * 0.52 + y2 * scale,
-        scale,
-        z: z2
-      };
+    function applyFilters(id = state.selectedId) {
+      state.minGames = minGamesSlider.valueAsNumber;
+      document.getElementById('min-games-value').value = state.minGames;
+      state.hoveredId = null;
+      selectNode(getPathToNode(id).findLast(passesFilters).id);
+    }
+
+    minGamesSlider.addEventListener('input', () => {
+      requestedMinimum = minGamesSlider.valueAsNumber;
+      applyFilters();
+    });
+
+    function activateOpening() {
+      state.opening = openings[Number(openingSelect.value)] ?? null;
+      resetBranches();
+      const ds = getActiveDataset();
+      const max = ds.nodes.reduce((best, n) => n.ply === 1 ? Math.max(best, n.games) : best, 1);
+      minGamesSlider.max = max;
+      minGamesSlider.disabled = max === 1;
+      minGamesSlider.value = Math.min(requestedMinimum, max);
+      applyFilters(ds.defaultSelected);
+    }
+
+    function refreshOpenings() {
+      const source = repertoire[state.color];
+      openings = source.openings ?? sampleOpenings(source, state.color);
+      openingSelect.replaceChildren(new Option('All openings · ' + source.nodes[0].games + ' games', '-1'));
+      openings.forEach((opening, index) => {
+        const text = opening.name + ' · ' + opening.games + (opening.games === 1 ? ' game' : ' games');
+        openingSelect.add(new Option(text, String(index)));
+      });
+      openingSelect.value = openings.length ? '0' : '-1';
+      document.getElementById('player-games').textContent = source.gamesLabel;
+      activateOpening();
+    }
+
+    openingSelect.addEventListener('change', activateOpening);
+    document.getElementById('focus-line').addEventListener('change', event => {
+      state.focusLine = event.target.checked;
+      resetBranches();
+      draw3DTree();
+    });
+
+    // Ground guides are projected with the camera, never passed to the solver.
+    const groundRings = [60, 120, 180].map(radius =>
+      Array.from({ length: 96 }, (_, i) => {
+        const angle = i * Math.PI / 48;
+        return { x: radius * Math.cos(angle), y: -8, z: radius * Math.sin(angle) };
+      }));
+
+    function drawGround(tree, width, height) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const ring of groundRings) {
+        const projected = projectTree(tree, width, height, state, ring);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(185, 145, 101, 0.38)';
+        ctx.beginPath();
+        for (const p of projected) ctx.lineTo(p.sx, p.sy);
+        ctx.closePath();
+        ctx.stroke();
+
+        // Index marks by world angle so they move with the tree. Draw across
+        // the projected curve to keep the ticks legible at shallow elevations.
+        const outer = ring === groundRings.at(-1);
+        const count = projected.length;
+        for (let i = 0; i < count; i += count / (outer ? 24 : 8)) {
+          const p = projected[i];
+          const before = projected[(i + count - 1) % count];
+          const after = projected[(i + 1) % count];
+          const dx = after.sx - before.sx, dy = after.sy - before.sy;
+          const home = i === count * 3 / 4;
+          const major = i % (count / 4) === 0;
+          const size = outer ? (home ? 6 : major ? 4 : 2) : (major ? 2.5 : 1.5);
+          const scale = size / (Math.hypot(dx, dy) || 1);
+          ctx.strokeStyle = home ? '#FFC174' : major ? '#D8C3AD' : '#A08E7A';
+          ctx.lineWidth = home ? 2 : 1;
+          ctx.beginPath();
+          ctx.moveTo(p.sx - dy * scale, p.sy + dx * scale);
+          ctx.lineTo(p.sx + dy * scale, p.sy - dx * scale);
+          ctx.stroke();
+          if (outer && home) {
+            ctx.fillStyle = '#FFC174';
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    let cachedTree;
+    let forceFrame = null;
+    let stepsLeft = 0;
+    function settleBranches() {
+      stepsLeft = 80;
+      if (forceFrame === null) forceFrame = requestAnimationFrame(stepForces);
+    }
+
+    function stepForces() {
+      forceFrame = null;
+      const iterations = cachedTree.points.length > 1000 ? 1 : 3;
+      for (let i = 0; i < iterations && stepsLeft > 0; i++) {
+        stepsLeft--;
+        // Cool gradually so tightly packed neighbors do not bounce at high strength.
+        const cooling = Math.min(1, ((stepsLeft + 1) / 40) ** 2);
+        if (relaxTree(cachedTree, state, cooling) < 0.02) stepsLeft = 0;
+      }
+      if (!stepsLeft) state.revealSelection = true;
+      if (!state.autoOrbit) draw3DTree();
+      if (stepsLeft) forceFrame = requestAnimationFrame(stepForces);
+    }
+
+    for (const key of ['repulsion', 'gravity']) {
+      const slider = document.getElementById(key);
+      const output = document.getElementById(key + '-value');
+      slider.addEventListener('input', () => {
+        state[key] = slider.valueAsNumber;
+        output.value = state[key] + '%';
+        settleBranches();
+      });
+    }
+
+    for (const [id, key] of [['branch-spread', 'branchSpread'], ['level-spacing', 'levelSpacing']]) {
+      const slider = document.getElementById(id);
+      slider.addEventListener('input', () => {
+        state[key] = slider.valueAsNumber;
+        document.getElementById(id + '-value').value = state[key] + '%';
+        state.revealSelection = true;
+        draw3DTree();
+      });
+    }
+
+    function visibleTree(nodes) {
+      const focus = state.focusLine ? state.selectedId : null;
+      if (cachedTree?.source !== nodes || cachedTree.depth !== state.maxDepth ||
+          cachedTree.minGames !== state.minGames || cachedTree.focus !== focus ||
+          cachedTree.spread !== state.branchSpread || cachedTree.spacing !== state.levelSpacing) {
+        const path = focus ? new Set(getPathToNode(focus).map(n => n.id)) : null;
+        const visible = nodes.filter(n => passesFilters(n) &&
+          (!focus || path.has(n.id) || n.parent === focus));
+        cachedTree = {
+          source: nodes, depth: state.maxDepth, minGames: state.minGames, focus,
+          spread: state.branchSpread, spacing: state.levelSpacing, ...growTree(visible),
+        };
+        settleBranches();
+      }
+      return cachedTree;
     }
 
     function draw3DTree() {
@@ -1035,60 +1410,37 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       ctx.fillStyle = '#100E0C';
       ctx.fillRect(0, 0, W, H);
 
-      // Draw subtle 3D mathematical polar coordinate rings on base plane beneath root (y = -155)
-      const rings = [90, 170, 250];
-      ctx.strokeStyle = 'rgba(83, 68, 52, 0.35)';
-      ctx.lineWidth = 1;
-      rings.forEach((radius) => {
-        ctx.beginPath();
-        for (let a = 0; a <= 64; a++) {
-          const theta = (a / 64) * Math.PI * 2;
-          const p = project3D(Math.cos(theta) * radius, -155, Math.sin(theta) * radius, W, H);
-          if (a === 0) ctx.moveTo(p.sx, p.sy);
-          else ctx.lineTo(p.sx, p.sy);
-        }
-        ctx.stroke();
-      });
-
-      // Draw vertical axis spine
-      const axisTop = project3D(0, 210, 0, W, H);
-      const axisBot = project3D(0, -165, 0, W, H);
-      ctx.strokeStyle = 'rgba(160, 142, 122, 0.18)';
-      ctx.setLineDash([4, 6]);
-      ctx.beginPath();
-      ctx.moveTo(axisTop.sx, axisTop.sy);
-      ctx.lineTo(axisBot.sx, axisBot.sy);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
       const dataset = getActiveDataset();
-      const visibleNodes = dataset.nodes.filter(n => n.ply <= state.maxDepth);
       const activePathIds = new Set(getPathToNode(state.selectedId).map(n => n.id));
+      const tree = visibleTree(dataset.nodes);
+      const points = projectTree(tree, W, H, state);
+      const projMap = Object.create(null);
+      for (const item of points) projMap[item.node.id] = item;
+      const selected = projMap[state.selectedId];
+      if (state.revealSelection && selected) {
+        const dx = selected.sx < 48 || selected.sx > W - 48 ? W / 2 - selected.sx : 0;
+        const dy = selected.sy < 32 || selected.sy > H - 32 ? H / 2 - selected.sy : 0;
+        state.panX += dx;
+        state.panY += dy;
+        for (const p of points) { p.sx += dx; p.sy += dy; }
+        state.revealSelection = false;
+      }
 
-      // Project all visible nodes
-      const projMap = {};
-      visibleNodes.forEach(n => {
-        projMap[n.id] = {
-          node: n,
-          ...project3D(n.pos[0], n.pos[1], n.pos[2], W, H)
-        };
-      });
-
+      drawGround(tree, W, H);
       // Draw Edges (3D curved branches)
-      visibleNodes.forEach(n => {
+      points.forEach(({ node: n }) => {
         if (!n.parent || !projMap[n.parent]) return;
         const p1 = projMap[n.parent];
         const p2 = projMap[n.id];
         const onActivePath = activePathIds.has(n.id) && activePathIds.has(n.parent);
 
-        const freqRatio = Math.min(1, n.games / 520);
+        const freqRatio = Math.min(1, n.games / (repertoire.imported ? dataset.nodes[0].games || 1 : 520));
         const baseWidth = state.lens === 'frequency' ? (1.2 + freqRatio * 3.6) : 1.8;
 
         ctx.beginPath();
-        const midX = (p1.sx + p2.sx) * 0.5;
-        const midY = p1.sy + (p2.sy - p1.sy) * 0.35;
+        const dy = p2.sy - p1.sy;
         ctx.moveTo(p1.sx, p1.sy);
-        ctx.quadraticCurveTo(midX, midY, p2.sx, p2.sy);
+        ctx.bezierCurveTo(p1.sx, p1.sy + dy * 0.45, p2.sx, p2.sy - dy * 0.32, p2.sx, p2.sy);
 
         const ev = parseFloat(n.eval);
         const isPrune = ev <= -0.15;
@@ -1098,13 +1450,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           ctx.strokeStyle = '#F59E0B';
           ctx.lineWidth = Math.max(2.5, baseWidth * p2.scale);
         } else if (state.lens === 'diagnostics') {
-          ctx.strokeStyle = isPrune ? 'rgba(255, 180, 171, 0.78)' : isStudy ? 'rgba(143, 213, 255, 0.78)' : 'rgba(160, 142, 122, 0.25)';
+          ctx.strokeStyle = isPrune ? 'rgba(255, 180, 171, 0.78)' : isStudy ? 'rgba(143, 213, 255, 0.78)' : 'rgba(181, 159, 135, 0.50)';
           ctx.lineWidth = (isPrune || isStudy ? 2.4 : 1.2) * p2.scale;
         } else if (state.lens === 'eval') {
           ctx.strokeStyle = isPrune ? 'rgba(255, 180, 171, 0.75)' : ev >= 0.24 ? 'rgba(68, 226, 205, 0.65)' : 'rgba(255, 193, 116, 0.45)';
           ctx.lineWidth = baseWidth * p2.scale;
         } else {
-          ctx.strokeStyle = 'rgba(160, 142, 122, 0.38)';
+          ctx.strokeStyle = 'rgba(181, 159, 135, 0.56)';
           ctx.lineWidth = baseWidth * p2.scale;
         }
         ctx.stroke();
@@ -1146,11 +1498,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }
 
       // Painter's algorithm sort (back to front)
-      const sorted = Object.values(projMap).sort((a, b) => b.z - a.z);
+      const sorted = points.sort((a, b) => b.z - a.z);
       state.projectedNodes = sorted;
 
       sorted.forEach(item => {
-        const { node, sx, sy, scale } = item;
+        const { node, sx, sy } = item;
         const isSelected = node.id === state.selectedId;
         const isHovered = node.id === state.hoveredId;
         const onActivePath = activePathIds.has(node.id);
@@ -1158,15 +1510,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const ev = parseFloat(node.eval);
         const isPrune = node.ply > 0 && ev <= -0.15;
 
+        if (sx < -45 || sx > W + 45 || sy < -45 || sy > H + 45) return;
+
         // Player-in-study move check (White = odd plies, Black = even plies > 0)
         const isPlayerMove = node.ply > 0 && (state.color === 'white' ? node.ply % 2 === 1 : node.ply % 2 === 0);
 
-        const baseR = node.ply === 0 ? 11 : (5.5 + Math.min(6.5, (node.games / 500) * 6.5));
-        const r = baseR * scale * (isSelected ? 1.25 : isHovered ? 1.15 : 1);
+        // Share the root's camera scale so perspective never reverses frequency rankings.
+        const r = nodeRadius(node.games, dataset.nodes[0].games, projMap.root.scale);
+        item.radius = r;
 
         // Highlight halo = Engine Evaluation, ONLY on player-in-study moves (never on opponent moves)
         let evalStroke = null;
-        if (isPlayerMove) {
+        if (isPlayerMove && Number.isFinite(ev)) {
           evalStroke = pal.evalEven;
           if (ev >= 0.22) {
             evalStroke = pal.evalGood;
@@ -1200,11 +1555,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           // Default (Eval x Win %) & Frequency: smooth continuous Win % gradient
           ctx.fillStyle = winRateToGradientColor(node.winRate);
         }
+        const lighting = ctx.createRadialGradient(sx - r * 0.32, sy - r * 0.4, 0, sx, sy, r);
+        lighting.addColorStop(0, '#fff4de');
+        lighting.addColorStop(0.37, ctx.fillStyle);
+        lighting.addColorStop(1, '#34241d');
+        ctx.fillStyle = lighting;
         ctx.fill();
 
         // Stroke: Engine Eval ring for player moves, neutral outline for opponent moves
-        if (isSelected) {
-          ctx.lineWidth = 2.4;
+        if (isSelected || isHovered) {
+          ctx.lineWidth = isSelected ? 2.4 : 1.8;
           ctx.strokeStyle = '#FFEEDE';
         } else if (isPlayerMove && evalStroke) {
           ctx.lineWidth = 2.2;
@@ -1215,14 +1575,53 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         }
         ctx.stroke();
 
-        // Node algebraic label
-        ctx.font = `${isSelected ? '600' : '500'} ${Math.max(10, Math.round(12 * scale))}px "JetBrains Mono", monospace`;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = isSelected ? '#FFC174' : (isPlayerMove ? '#E8E1DD' : '#A08E7A');
-        ctx.fillText(node.move, sx, sy - r - 6);
       });
 
+      drawMoveLabels(sorted, activePathIds, W, H);
       ctx.restore();
+    }
+
+    // Keep text facing the camera. Prioritize the selected line when branches overlap.
+    function drawMoveLabels(points, path, width, height) {
+      const occupied = new Set();
+      function region(x, y, w, h, mark) {
+        for (let i = Math.floor(x / 6); i <= Math.floor((x + w) / 6); i++) {
+          for (let j = Math.floor(y / 6); j <= Math.floor((y + h) / 6); j++) {
+            const key = i * 100000 + j;
+            if (mark) occupied.add(key);
+            else if (occupied.has(key)) return true;
+          }
+        }
+        return false;
+      }
+      const visible = points.filter(p => p.radius);
+      for (const { sx, sy, radius: r } of visible) region(sx-r, sy-r, r*2, r*2, true);
+      const priority = p => p.node.id === state.hoveredId ? 3 : p.node.id === state.selectedId ? 2 : path.has(p.node.id) ? 1 : 0;
+      visible.reverse().sort((a,b) => priority(b) - priority(a) || b.node.games - a.node.games);
+      ctx.font = '600 13px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const item of visible) {
+        const { node, sx, sy, radius } = item;
+        const important = priority(item) >= 2;
+        const text = important ? node.move + ' · ' + node.games + (node.games === 1 ? ' game' : ' games') : node.move;
+        const w = Math.ceil(ctx.measureText(text).width) + 14;
+        const h = 22, offset = radius + 8;
+        const choices = [[sx+offset,sy-h/2], [sx-offset-w,sy-h/2], [sx-w/2,sy-offset-h], [sx-w/2,sy+offset]];
+        if (sx > width * 0.72) [choices[0], choices[1]] = [choices[1], choices[0]];
+        let spot = choices.find(([x,y]) => x >= 0 && y >= 0 && x+w <= width && y+h <= height && !region(x,y,w,h,false));
+        if (!spot && important) spot = choices.find(([x,y]) => x >= 0 && y >= 0 && x+w <= width && y+h <= height);
+        if (!spot) continue;
+        const [x,y] = spot;
+        item.label = { x, y, w, h };
+        region(x,y,w,h,true);
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 5);
+        ctx.fillStyle = important ? '#49311A' : '#211E1BF2';
+        ctx.fill();
+        ctx.fillStyle = path.has(node.id) || important ? '#FFC174' : '#E8E1DD';
+        ctx.fillText(text, x + w / 2, y + h / 2);
+      }
     }
 
     // =========================================================================
@@ -1230,20 +1629,30 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     // =========================================================================
     function selectNode(id) {
       state.selectedId = id;
+      state.revealSelection = true;
       renderInspector();
       draw3DTree();
     }
 
+    function hit(item, x, y) {
+      const label = item.label;
+      if (label && x >= label.x && x <= label.x + label.w && y >= label.y && y <= label.y + label.h) return true;
+      return Math.hypot(x - item.sx, y - item.sy) <= Math.max(7, (item.radius || 0) + 3);
+    }
+
     let isDragging = false;
     let dragMoved = false;
+    let dragAxis = null;
+    let downX = 0, downY = 0;
     let lastX = 0;
     let lastY = 0;
 
     canvas.addEventListener('pointerdown', (e) => {
       isDragging = true;
       dragMoved = false;
-      lastX = e.clientX;
-      lastY = e.clientY;
+      dragAxis = null;
+      downX = lastX = e.clientX;
+      downY = lastY = e.clientY;
       canvas.setPointerCapture(e.pointerId);
     });
 
@@ -1255,9 +1664,25 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       if (isDragging) {
         const dx = e.clientX - lastX;
         const dy = e.clientY - lastY;
-        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
-        state.yaw += dx * 0.007;
-        state.pitch = Math.max(-0.85, Math.min(0.85, state.pitch + dy * 0.006));
+        const travelX = Math.abs(e.clientX - downX);
+        const travelY = Math.abs(e.clientY - downY);
+        if (!dragMoved) {
+          if (Math.hypot(travelX, travelY) <= 3) return;
+          dragMoved = true;
+          if (state.autoOrbit) document.getElementById('btn-auto-orbit').click();
+          // Ignore small sideways drift on a vertical drag, and vice versa.
+          if (travelY > 3 * travelX) dragAxis = 'pitch';
+          if (travelX > 3 * travelY) dragAxis = 'yaw';
+        }
+        if (dragAxis === 'pitch' && travelX > Math.max(8, travelY / 3)) dragAxis = null;
+        if (dragAxis === 'yaw' && travelY > Math.max(8, travelX / 3)) dragAxis = null;
+        if (!e.shiftKey) {
+          if (dragAxis !== 'pitch') state.yaw += dx * 0.007;
+          if (dragAxis !== 'yaw') state.pitch = Math.max(-0.85, Math.min(0.85, state.pitch + dy * 0.006));
+        } else {
+          state.panX += dx;
+          state.panY += dy;
+        }
         lastX = e.clientX;
         lastY = e.clientY;
         draw3DTree();
@@ -1268,8 +1693,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       let found = null;
       for (let i = state.projectedNodes.length - 1; i >= 0; i--) {
         const item = state.projectedNodes[i];
-        const dist = Math.hypot(mx - item.sx, my - item.sy);
-        if (dist <= 18 * item.scale) {
+        if (hit(item, mx, my)) {
           found = item.node.id;
           break;
         }
@@ -1288,7 +1712,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const my = e.clientY - rect.top;
         for (let i = state.projectedNodes.length - 1; i >= 0; i--) {
           const item = state.projectedNodes[i];
-          if (Math.hypot(mx - item.sx, my - item.sy) <= 20 * item.scale) {
+          if (hit(item, mx, my)) {
             selectNode(item.node.id);
             break;
           }
@@ -1297,43 +1721,24 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       isDragging = false;
     });
 
+    canvas.addEventListener('pointercancel', () => { isDragging = false; });
+
+    function zoomBy(delta) {
+      state.zoom = Math.max(0.45, Math.min(5, state.zoom + delta));
+      state.revealSelection = true;
+      draw3DTree();
+    }
+
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      state.zoom = Math.max(0.65, Math.min(1.8, state.zoom - e.deltaY * 0.001));
-      draw3DTree();
+      zoomBy(-e.deltaY * 0.001);
     }, { passive: false });
-
-    // Mode tabs (My Repertoire vs Scout Opponent)
-    document.querySelectorAll('.mode-tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.mode = btn.getAttribute('data-mode');
-        const ds = getActiveDataset();
-        state.selectedId = ds.defaultSelected;
-
-        document.querySelectorAll('.mode-tab').forEach(b => {
-          const active = b === btn;
-          b.setAttribute('aria-selected', active ? 'true' : 'false');
-          b.setAttribute('tabindex', active ? '0' : '-1');
-          b.className = active
-            ? 'mode-tab inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-surface-container-high text-primary border border-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change'
-            : 'mode-tab inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-label text-label-lg transition-colors duration-state-change ease-state-change';
-        });
-
-        document.getElementById('player-name').textContent = ds.player;
-        document.getElementById('player-elo').textContent = ds.elo;
-        document.getElementById('player-games').textContent = ds.gamesLabel;
-        renderInspector();
-        draw3DTree();
-      });
-    });
 
     // Color tabs (White vs Black)
     document.querySelectorAll('.color-tab').forEach(btn => {
       btn.addEventListener('click', () => {
         state.color = btn.getAttribute('data-color');
         state.boardFlipped = state.color === 'black';
-        const ds = getActiveDataset();
-        state.selectedId = ds.defaultSelected;
 
         document.querySelectorAll('.color-tab').forEach(b => {
           const active = b === btn;
@@ -1344,9 +1749,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             : 'color-tab px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-label text-label-lg transition-colors duration-state-change ease-state-change';
         });
 
-        document.getElementById('player-games').textContent = ds.gamesLabel;
-        renderInspector();
-        draw3DTree();
+        refreshOpenings();
       });
     });
 
@@ -1393,29 +1796,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     document.getElementById('depth-slider').addEventListener('input', (e) => {
       state.maxDepth = parseInt(e.target.value, 10);
       document.getElementById('depth-value').textContent = state.maxDepth;
-      const current = getNode(state.selectedId);
-      if (current.ply > state.maxDepth) {
-        const path = getPathToNode(state.selectedId);
-        const fallback = path.find(n => n.ply === state.maxDepth) || path[0];
-        state.selectedId = fallback.id;
-        renderInspector();
-      }
-      draw3DTree();
+      applyFilters();
     });
 
     // Camera buttons
     document.getElementById('btn-zoom-in').addEventListener('click', () => {
-      state.zoom = Math.min(1.8, state.zoom + 0.15);
-      draw3DTree();
+      zoomBy(0.15);
     });
     document.getElementById('btn-zoom-out').addEventListener('click', () => {
-      state.zoom = Math.max(0.65, state.zoom - 0.15);
-      draw3DTree();
+      zoomBy(-0.15);
     });
     document.getElementById('btn-reset-cam').addEventListener('click', () => {
-      state.yaw = -0.42;
-      state.pitch = 0.24;
-      state.zoom = 1.08;
+      resetBranches();
+      if (state.autoOrbit) document.getElementById('btn-auto-orbit').click();
       draw3DTree();
     });
 
@@ -1464,13 +1857,84 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     const inputChessCom = document.getElementById('input-chesscom');
     const inputLichess = document.getElementById('input-lichess');
 
-    function closeSyncModal() {
-      syncModal.hidden = true;
+    const submitSync = document.getElementById('btn-submit-sync');
+    const syncAction = document.getElementById('sync-action');
+    const options = document.getElementById('sync-options');
+    const progress = document.getElementById('sync-progress');
+    const pgn = document.getElementById('input-pgn');
+    const localHelp = document.getElementById('sync-local');
+    let pendingImport;
+
+    function statusMessage(message, error = false) {
+      syncStatus.textContent = message;
+      syncStatus.className = 'font-body text-body-sm ' + (error ? 'text-error' : 'text-secondary');
+      syncStatus.hidden = false;
+    }
+
+    function setBusy(busy) {
+      submitSync.disabled = busy || !localHelp.hidden;
+      inputChessCom.disabled = inputLichess.disabled = pgn.disabled = busy;
+      for (const slider of options.querySelectorAll('input')) slider.disabled = busy;
+      syncAction.textContent = pgn.files.length ? (busy ? 'Reading…' : 'Import PGN') : options.hidden
+        ? (busy ? 'Checking…' : 'Check Profiles')
+        : (busy ? 'Syncing…' : 'Import Games');
+    }
+
+    function clearProfiles() {
+      options.replaceChildren();
+      options.hidden = progress.hidden = syncStatus.hidden = document.getElementById('sync-hint').hidden = true;
+      setBusy(false);
+    }
+
+    function showProfiles(profiles) {
+      for (const { key, name, provider, count, max } of profiles) {
+        const label = document.createElement('label');
+        label.className = 'flex flex-col gap-gutter-xs font-label text-label-lg text-on-surface';
+        const title = document.createElement('span');
+        title.textContent = provider + ' · ' + name + ' · ' + count.toLocaleString() + ' games on profile';
+        label.append(title);
+        if (max) {
+          const slider = document.createElement('input');
+          slider.type = 'range';
+          slider.min = 1;
+          slider.max = max;
+          slider.value = Math.min(100, max);
+          slider.name = key;
+          slider.className = 'w-full cursor-pointer';
+          slider.setAttribute('aria-label', provider + ' recent games');
+          const amount = document.createElement('span');
+          amount.className = 'font-mono text-mono-sm text-primary';
+          const update = () => {
+            const n = slider.valueAsNumber;
+            amount.textContent = 'Last ' + n.toLocaleString() + (n === 1 ? ' game' : ' games');
+          };
+          slider.addEventListener('input', update);
+          update();
+          label.append(slider, amount);
+        }
+        options.append(label);
+      }
+      if (!options.querySelector('input')) {
+        options.replaceChildren();
+        throw new Error('No games found on the selected profiles.');
+      }
+      options.hidden = document.getElementById('sync-hint').hidden = false;
       syncStatus.hidden = true;
     }
 
+    function closeSyncModal() {
+      pendingImport?.abort();
+      pendingImport = null;
+      pgn.value = '';
+      syncModal.hidden = true;
+      clearProfiles();
+    }
+
+    pgn.addEventListener('change', clearProfiles);
+    for (const field of [inputChessCom, inputLichess]) field.addEventListener('input', clearProfiles);
     document.getElementById('btn-open-sync').addEventListener('click', () => {
-      syncStatus.hidden = true;
+      localHelp.hidden = location.protocol !== 'file:';
+      clearProfiles();
       syncModal.hidden = false;
       inputChessCom.focus();
     });
@@ -1480,74 +1944,80 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       if (e.key === 'Escape' && !syncModal.hidden) closeSyncModal();
     });
 
+    function runSync(checking, input, file, signal) {
+      const worker = new Worker('./sync-worker.js');
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        worker.onerror = () => reject(new Error('Could not load the importer. Refresh and try again.'));
+        worker.onmessage = ({ data }) => {
+          if (data.error) return reject(new Error(data.error));
+          if (data.result) return resolve(data.result);
+          const { stage, provider, completed, total } = data.progress;
+          progress.max = total;
+          if (completed || !provider) progress.value = completed;
+          statusMessage([provider, stage, completed + ' / ' + total + ' games'].filter(Boolean).join(' · '));
+        };
+        worker.postMessage({ checking, input, file });
+      }).finally(() => worker.terminate());
+    }
+
     document.getElementById('sync-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const ccUser = inputChessCom.value.trim();
-      const liUser = inputLichess.value.trim();
-      if (!ccUser && !liUser) {
-        syncStatus.textContent = 'Enter a Chess.com or Lichess username to import.';
-        syncStatus.className = 'font-body text-body-sm text-error';
-        syncStatus.hidden = false;
-        return;
-      }
-
-      const targetMode = document.querySelector('input[name="sync-target"]:checked').value;
-      syncStatus.textContent = 'Syncing games from selected platform(s)...';
-      syncStatus.className = 'font-body text-body-sm text-secondary';
-      syncStatus.hidden = false;
-
-      let importedRating = targetMode === 'own' ? 2180 : 2650;
-      let importedGames = targetMode === 'own' ? 960 : 1240;
-
-      // Attempt live public API lookup with graceful fallback in sandboxed environments
+      if (pendingImport || !localHelp.hidden) return;
+      const file = pgn.files[0];
+      const checking = !file && options.hidden;
+      const input = { ccUser: inputChessCom.value.trim(), liUser: inputLichess.value.trim() };
+      if (!input.ccUser && !input.liUser) return statusMessage('Enter a Chess.com or Lichess username.', true);
+      const controller = new AbortController();
+      pendingImport = controller;
+      setBusy(true);
+      progress.removeAttribute('value');
+      progress.hidden = false;
+      statusMessage(file ? 'Reading PGN…' : checking ? 'Checking profile totals…' : 'Connecting to your accounts…');
       try {
-        if (liUser) {
-          const res = await fetch(`https://lichess.org/api/user/${encodeURIComponent(liUser)}`);
-          if (res.ok) {
-            const data = await res.json();
-            importedRating = data.perfs?.blitz?.rating || data.perfs?.rapid?.rating || importedRating;
-            importedGames = data.count?.all || importedGames;
-          }
-        } else if (ccUser) {
-          const res = await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(ccUser)}/stats`);
-          if (res.ok) {
-            const data = await res.json();
-            importedRating = data.chess_blitz?.last?.rating || data.chess_rapid?.last?.rating || importedRating;
-          }
+        if (!checking && !file) {
+          input.limits = {};
+          for (const slider of options.querySelectorAll('input')) input.limits[slider.name] = slider.valueAsNumber;
+          if (!input.limits.cc) delete input.ccUser;
+          if (!input.limits.li) delete input.liUser;
         }
-      } catch (_) {
-        // Offline / sandboxed fallback preserves smooth interactive import
+        const next = await runSync(checking, input, file, controller.signal);
+        if (controller.signal.aborted) return;
+        if (checking) return showProfiles(next);
+        repertoire = next;
+        document.getElementById('player-name').textContent = next.player;
+        for (const id of ['player-elo', 'board-eval-badge', 'hud-eval']) {
+          document.getElementById(id).hidden = true;
+        }
+        for (const lens of ['eval', 'diagnostics']) {
+          document.querySelector('[data-lens="' + lens + '"]').hidden = true;
+        }
+        const color = next[state.color].nodes[0].games ? state.color : (next.white.nodes[0].games ? 'white' : 'black');
+        document.querySelector('.color-tab[data-color="' + color + '"]').click();
+        document.querySelector('[data-lens="frequency"]').click();
+        closeSyncModal();
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        statusMessage(error.message, true);
+      } finally {
+        if (pendingImport === controller) {
+          pendingImport = null;
+          progress.hidden = true;
+          setBusy(false);
+        }
       }
-
-      const displayName = [ccUser && `${ccUser} (C)`, liUser && `${liUser} (L)`].filter(Boolean).join(' + ');
-      const ds = REPERTOIRE_DATA[targetMode];
-      ds.player = displayName;
-      ds.elo = String(importedRating);
-      const halfGames = Math.round(importedGames / 2);
-      ds.white.gamesLabel = `· ${halfGames.toLocaleString()} games (White)`;
-      ds.black.gamesLabel = `· ${(importedGames - halfGames).toLocaleString()} games (Black)`;
-      ds.white.nodes[0].games = halfGames;
-      ds.black.nodes[0].games = importedGames - halfGames;
-
-      // Switch to target mode tab
-      const targetTab = document.querySelector(`.mode-tab[data-mode="${targetMode}"]`);
-      if (targetTab) targetTab.click();
-
-      const activeDs = getActiveDataset();
-      document.getElementById('player-name').textContent = activeDs.player;
-      document.getElementById('player-elo').textContent = activeDs.elo;
-      document.getElementById('player-games').textContent = activeDs.gamesLabel;
-
-      closeSyncModal();
-      renderInspector();
-      draw3DTree();
     });
 
-    window.addEventListener('resize', draw3DTree);
-
-    // Initial render
-    renderInspector();
-    draw3DTree();
+    new ResizeObserver(() => {
+      state.revealSelection = true;
+      draw3DTree();
+    }).observe(canvas);
+    refreshOpenings();
+    if (location.protocol !== 'file:') {
+      import('./chessground.min.js')
+        .then(({ Chessground }) => mountBoard(Chessground))
+        .catch(error => console.warn('Using static board', error));
+    }
   </script>
 
 
