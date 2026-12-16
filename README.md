@@ -13,18 +13,6 @@ node scripts/serve.mjs
 
 Open [the explorer](http://127.0.0.1:8080/) and restart the preview after editing source files. Set the `PORT` environment variable to change the port. Stop the server with Ctrl+C. The preview and published site use the same static files. Google Fonts and Material Symbols load over the network.
 
-## Publish on GitHub Pages
-
-1. Commit the source files, including `openings.json`, the npm lockfile, scripts, tests and `.github/workflows/pages.yml`. Leave `dist/`, `node_modules/` and `.local/` out of Git.
-2. In the GitHub repository, open **Settings → Pages** and select **GitHub Actions** as the source.
-3. Push to `main` or run **Publish ArborChess** from the Actions tab. The workflow installs dependencies, runs tests, builds the site and deploys the contents of `dist/`. The deploy job reports the site URL.
-
-For a manual build, run `npm ci` and `npm run build`. Serve the contents of `dist/` over HTTP or HTTPS. The build uses `code.html` as the source for `index.html`, compiles Tailwind, copies Chessground and bundles chess.js and the opening database into a Web Worker. Relative asset URLs work at both the domain root and a repository subpath. No application server or API keys are required.
-
-The server loads [Chessground](https://github.com/lichess-org/chessground) locally for view-only piece animation and last-move highlights. The tree and navigation controls choose the position. Opening the HTML file directly uses the static board. After upgrading, run `npm ci` and restart the server to enable the new asset routes.
-
-Chessground is licensed under GPL-3.0-or-later. Review its [distribution and source requirements](https://github.com/lichess-org/chessground#license) before publishing the combined app.
-
 ## Import your games
 
 Choose **Sync Games**, enter either or both usernames and select **Check Profiles**. Use each slider to select recent games, then choose **Import Games**. The meter tracks accepted games across both accounts. Chess.com downloads whole monthly archives, so the status shows downloaded bytes before counting games. Cancel to keep your current tree. Your browser requests public games directly from the [Chess.com archives](https://www.chess.com/news/view/published-data-api) and [Lichess game export](https://lichess.org/api#tag/Games/operation/apiGamesUser). Providers may restrict browser requests, rate-limit downloads or return an unavailable export. Opening `code.html` directly only supports the demo.
