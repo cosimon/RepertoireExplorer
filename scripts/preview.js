@@ -70,7 +70,7 @@
   document.getElementById('sync-description').textContent = 'Choose how many recent games to check. New games are added to the saved history for each selected account.';
 
   const settingsKey = 'repertoire-explorer.settings.v1';
-  const ranges = ['depth-slider', 'branch-spread', 'level-spacing', 'gravity', 'repulsion'];
+  const ranges = ['depth-slider', 'branch-spread', 'level-spacing'];
   const fields = { cc: inputChessCom, li: inputLichess };
   const limits = {};
   const byId = id => document.getElementById(id);
@@ -87,7 +87,7 @@
     try {
       const json = JSON.stringify({
         dataset, color, graphPalette, lens, focusLine, boardFlipped, autoOrbit,
-        yaw, pitch, zoom, panX, panY, selectedId, opening: state.opening?.name ?? null,
+        yaw, pitch, zoom, panX, panY, selectedId, route: state.route, opening: state.opening?.name ?? null,
         requestedMinimum, deep: Boolean(analysis), limits,
         ranges: Object.fromEntries(ranges.map(id => [id, byId(id).valueAsNumber])),
         ...pendingView,
@@ -140,7 +140,9 @@
       }
     }
     for (const id of ranges) setRange(byId(id), saved.ranges?.[id]);
-    if (sameOpening && getActiveDataset().nodes.some(n => n.id === saved.selectedId)) {
+    // Older tree IDs were assigned in depth-first order and can now point elsewhere.
+    if (sameOpening && Array.isArray(saved.route) && saved.route.at(-1) === saved.selectedId) {
+      state.route = saved.route;
       applyFilters(saved.selectedId);
     }
     if (typeof saved.boardFlipped === 'boolean' && state.boardFlipped !== saved.boardFlipped) byId('btn-flip-board').click();

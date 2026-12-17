@@ -1,6 +1,8 @@
 # Repertoire Explorer
 
-Explore your own chess openings as a branching 3D tree. Selecting a move updates the board, notation, statistics and continuations. My Repertoire separates your games as White and Black.
+Explore your own chess openings as a 3D graph. Selecting a move updates the board, notation, statistics and continuations. My Repertoire separates your games as White and Black.
+
+Move orders that reach the same position at the same depth join at one node. The position pools results and replies across those routes. Continuation cards count games that played each move from the current position. Previous and Study line follow the route you took. The Transpositions lens highlights joins. Later repetitions remain at their own depth.
 
 ## Run locally
 
@@ -61,7 +63,7 @@ Use **Opening** to switch between the most frequent opening families for the cur
 
 The most-played continuation grows straight up at each fork. Variations spiral around each vertical line at the golden angle (about 137.5°), with more space reserved for larger subtrees. Drag horizontally to orbit, vertically to change elevation, Shift-drag to pan and scroll to zoom. A manual drag stops automatic rotation. Reset the camera to return to the straight-on view. Select a move or its label to inspect it. When space is tight, the selected line gets priority.
 
-Under **Palette**, use **Branch spread** for horizontal and front-to-back spacing and **Level spacing** for the distance between half-moves. Increase **Repulsion** to separate nearby lines or **Gravity** to bring displaced lines back toward their planned positions. Forces move each vertical line as a unit and preserve its height. The sliders update the tree live and keep their values across openings. The rings beneath Start are visual guides only.
+Under **Palette**, use **Branch spread** for horizontal and front-to-back spacing and **Level spacing** for the distance between half-moves. Nearby lines automatically move apart while preserving their height. The sliders update the tree live and keep their values across openings. The rings beneath Start are visual guides only.
 
 **Minimum games** defaults to 4 and hides lines played fewer times in the current opening and color. If a selected move disappears, the board returns to its nearest visible ancestor. Set the slider to 1 to include every recorded line within the depth limit.
 

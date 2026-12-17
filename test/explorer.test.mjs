@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext, Script } from 'node:vm';
+import { restoreGames } from '../import.mjs';
 
 const html = readFileSync(new URL('../code.html', import.meta.url), 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
@@ -22,6 +23,68 @@ const boundary = app.indexOf('const canvas =');
 assert.ok(boundary > 0, 'Update the model extraction boundary after moving canvas setup');
 const model = runInNewContext(app.slice(0, boundary) + '\n' +
   '({state, getActiveDataset, getPathToNode, getChildren, passesFilters, parseFenBoard, sampleOpenings, growTree, projectTree, nodeRadius, repel, relaxTree})');
+
+function importedLines(...lines) {
+  return restoreGames({
+    input: { liUser: 'alice' },
+    records: lines.map((moves, i) => ({
+      key: 'li', game: { moves, white: 'alice', winner: i ? 'black' : 'white' },
+    })),
+  });
+}
+
+test('move orders share results and replies while preserving the selected route', () => {
+  const data = importedLines('Nf3 d5 d4 Nf6', 'Nf3 d5 d4 Nf6', 'd4 d5 Nf3 e6');
+  const view = runInNewContext(app.slice(0, boundary) + `
+    repertoire = data;
+    state.minGames = 1;
+    ({state, getChildren, getNode, getPathToNode, positionGraph});
+  `, { data });
+  const joins = data.white.nodes.filter(n => n.ply === 3);
+  assert.equal(joins.length, 1);
+  const [join] = joins;
+  assert.equal(join.games, 3);
+  assert.equal(join.winRate, 33.3);
+  assert.deepEqual(join.incoming.map(e => e.games), [2, 1]);
+  const alternate = join.incoming[1].parent;
+  const [arrival] = view.getChildren(alternate);
+  assert.equal(arrival.id, join.id);
+  assert.equal(arrival.games, 1);
+  assert.equal(arrival.winRate, 0);
+  view.state.route = view.getPathToNode(alternate).map(n => n.id);
+  const replies = view.getChildren(join.id);
+  assert.deepEqual(Array.from(replies, n => n.move), ['2... Nf6', '2... e6']);
+  const path = view.getPathToNode(replies[0].id);
+  assert.deepEqual(Array.from(path, n => n.move), ['Start', '1. d4', '1... d5', '2. Nf3', '2... Nf6']);
+  view.state.route = path.map(n => n.id);
+  assert.equal(view.getNode(join.id).parent, alternate);
+  assert.deepEqual(view.getNode(join.id).lastMove, ['g1', 'f3']);
+  assert.equal(view.getNode(join.id).games, 3);
+  view.state.minGames = 2;
+  assert.equal(view.getNode(join.id).move, '2. d4');
+  assert.equal(view.getChildren(join.id).length, 1);
+  view.state.minGames = 3;
+  assert.equal(view.positionGraph().visible.size, 1);
+});
+
+test('castling rights, legal en passant and repetition depth distinguish positions', () => {
+  for (const lines of [
+    ['e4 a6 e5 b6 Nf3 d5', 'e4 a6 e5 d5 Nf3 b6'],
+    ['h4 a6 Rh3 a5 Rh1', 'h4 a6 Nf3 a5 Ng1'],
+  ]) {
+    const nodes = importedLines(...lines).white.nodes.filter(n => n.ply === lines[0].split(' ').length);
+    assert.equal(nodes.length, 2);
+    assert.equal(nodes[0].fen.split(' ')[0], nodes[1].fen.split(' ')[0]);
+  }
+  const { nodes } = importedLines('Nf3 Nf6 Ng1 Ng8 e4', 'e4').white;
+  assert.deepEqual(nodes.filter(n => n.move.endsWith('e4')).map(n => n.ply), [1, 5]);
+});
+
+test('tree spacing controls exclude automatic forces', () => {
+  assert.doesNotMatch(html, /id="(?:gravity|repulsion)(?:-value)?"/);
+  assert.match(html, /id="branch-spread"/);
+  assert.match(html, /id="level-spacing"/);
+});
 
 test('tree filters default to four games and twenty half-moves', () => {
   assert.equal(model.state.minGames, 4);
@@ -164,7 +227,6 @@ for (const color of ['white', 'black']) {
     }
     for (const node of nodes) {
       const { id, ply, fen } = node;
-      if (node.transposeTo) assert.ok(byId.has(node.transposeTo), id);
       assert.equal(fen.split(' ')[0].split('/').length, 8, id);
       const board = model.parseFenBoard(fen);
       assert.equal(board.length, 8, id);
@@ -280,7 +342,7 @@ test('repulsion pushes both neighbors apart and rapidly falls to zero', () => {
   assert.notEqual(push(0), 0);
 });
 
-test('force sliders affect 3D spacing while the root stays fixed and branches grow upward', () => {
+test('layout forces affect 3D spacing while the root stays fixed and branches grow upward', () => {
   model.state.color = 'white';
   const nodes = model.getActiveDataset().nodes;
   function measure(repulsion, gravity) {

@@ -215,35 +215,54 @@ function opening(moves) {
 
 function tree(games, color) {
   const nodes = [];
-  const positions = new Map();
-  function branch(records, parent, ply) {
-    const step = records[0]?.line[ply - 1];
-    const id = ply ? 'n' + nodes.length : 'root';
-    const move = ply ? Math.ceil(ply / 2) + (ply % 2 ? '. ' : '... ') + step.san : 'Start';
+  function stats(records) {
     const rate = result => records.length
       ? +(100 * records.filter(g => g.winner === result).length / records.length).toFixed(1) : 0;
-    const node = {
-      id, parent, ply, move, games: records.length, winRate: rate(color), drawRate: rate('draw'),
-      name: step?.entry?.[1] ?? (ply ? move : 'Starting Position'),
-      eco: step?.entry?.[0] ?? (color === 'white' ? 'White' : 'Black'),
-      eval: '—', fen: step?.fen ?? new Chess().fen(), lastMove: step?.lastMove ?? null,
-    };
-    nodes.push(node);
-    const key = positionKey(node.fen);
-    if (positions.has(key)) node.transposeTo = positions.get(key);
-    else positions.set(key, id);
-
-    const groups = new Map();
-    for (const game of records) {
-      const san = game.line[ply]?.san;
-      if (!san) continue;
-      if (!groups.has(san)) groups.set(san, []);
-      groups.get(san).push(game);
-    }
-    const children = [...groups.values()].sort((a, b) => b.length - a.length);
-    for (const group of children) branch(group, id, ply + 1);
+    return { games: records.length, winRate: rate(color), drawRate: rate('draw') };
   }
-  branch(games, null, 0);
+
+  // Finish each ply before expanding it. A game enters each position once
+  // per layer, even when earlier move orders have already converged.
+  const root = {
+    id: 'root', parent: null, ply: 0, move: 'Start', ...stats(games),
+    name: 'Starting Position', eco: color === 'white' ? 'White' : 'Black',
+    eval: '—', fen: new Chess().fen(), lastMove: null,
+  };
+  nodes.push(root);
+  let layer = new Map([[root.id, games]]);
+  for (let ply = 1; layer.size && ply <= depth; ply++) {
+    const positions = new Map();
+    for (const [parent, records] of layer) {
+      for (const game of records) {
+        const step = game.line[ply - 1];
+        if (!step) continue;
+        // chess.js omits en passant targets unless a legal capture exists.
+        const key = positionKey(step.fen);
+        if (!positions.has(key)) positions.set(key, new Map());
+        const arrivals = positions.get(key);
+        if (!arrivals.has(parent)) arrivals.set(parent, []);
+        arrivals.get(parent).push(game);
+      }
+    }
+    layer = new Map();
+    for (const arrivals of positions.values()) {
+      const incoming = Array.from(arrivals, ([parent, records]) => {
+        const step = records[0].line[ply - 1];
+        const move = Math.ceil(ply / 2) + (ply % 2 ? '. ' : '... ') + step.san;
+        return { parent, move, lastMove: step.lastMove, ...stats(records) };
+      }).sort((a, b) => b.games - a.games);
+      const records = incoming.length === 1 ? arrivals.get(incoming[0].parent) : [...arrivals.values()].flat();
+      const step = arrivals.get(incoming[0].parent)[0].line[ply - 1];
+      const node = {
+        id: 'n' + nodes.length, ply, ...incoming[0],
+        name: step.entry?.[1] ?? incoming[0].move,
+        eco: step.entry?.[0] ?? root.eco, eval: '—', fen: step.fen,
+      };
+      if (incoming.length > 1) Object.assign(node, stats(records), { incoming });
+      nodes.push(node);
+      layer.set(node.id, records);
+    }
+  }
   return { nodes, defaultSelected: 'root', gamesLabel: '· ' + games.length + ' games (' + color + ')' };
 }
 
