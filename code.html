@@ -211,7 +211,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
           <div class="flex flex-col">
             <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface leading-none">Repertoire Explorer</span>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline">3D Repertoire Topology</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline">Repertoire Topology</span>
           </div>
         </div>
 
@@ -230,6 +230,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       <!-- Right Controls: Sync Games + White / Black Perspective -->
       <div id="player-controls" class="flex items-center gap-gutter-md">
+        <button id="btn-graph-view" type="button" aria-label="Switch to 2D graph" aria-controls="tree-canvas"
+          class="inline-flex items-center p-gutter-xs rounded-sm bg-surface-container-lowest border border-outline-variant hover:border-primary font-label text-label-lg">
+          <span class="px-gutter-sm py-gutter-xs rounded-sm text-on-surface-variant">2D</span>
+          <span class="px-gutter-sm py-gutter-xs rounded-sm bg-primary-container text-on-primary-container">3D</span>
+        </button>
         <!-- COMPONENT: tabs-horizontal -->
         <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
           <div role="tablist" aria-label="Repertoire color" class="inline-flex items-center p-gutter-xs rounded-sm bg-surface-container-lowest border border-outline-variant gap-gutter-xs">
@@ -377,13 +382,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="pointer-events-auto flex items-center gap-gutter-xs p-gutter-xs rounded bg-surface-container border border-outline-variant">
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-outline px-gutter-sm hidden sm:inline" id="camera-help">Drag to rotate · Shift-drag to pan</span>
             <!-- COMPONENT: button-icon -->
-            <button id="btn-zoom-in" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Zoom in 3D tree" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface hover:bg-surface-bright hover:text-primary transition-colors duration-state-change ease-state-change">
+            <button id="btn-zoom-in" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Zoom in tree" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface hover:bg-surface-bright hover:text-primary transition-colors duration-state-change ease-state-change">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
             </button>
-            <button id="btn-zoom-out" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Zoom out 3D tree" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface hover:bg-surface-bright hover:text-primary transition-colors duration-state-change ease-state-change">
+            <button id="btn-zoom-out" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Zoom out tree" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface hover:bg-surface-bright hover:text-primary transition-colors duration-state-change ease-state-change">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
             </button>
-            <button id="btn-reset-cam" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Reset 3D camera" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface hover:bg-surface-bright hover:text-primary transition-colors duration-state-change ease-state-change">
+            <button id="btn-reset-cam" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Reset camera" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface hover:bg-surface-bright hover:text-primary transition-colors duration-state-change ease-state-change">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">center_focus_strong</span>
             </button>
             <button id="btn-auto-orbit" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle auto-orbit" aria-pressed="false" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface-variant hover:bg-surface-bright hover:text-primary transition-colors duration-state-change ease-state-change">
@@ -777,6 +782,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       route: [],
       hoveredId: null,
       boardFlipped: false,
+      flat: false,
       yaw: 0,
       pitch: 0,
       zoom: 1,
@@ -1384,6 +1390,59 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       return movement;
     }
 
+    function layout2D(nodes) {
+      const children = new Map();
+      for (const node of nodes) {
+        if (!children.has(node.parent)) children.set(node.parent, []);
+        children.get(node.parent).push(node);
+      }
+      // Give each leaf its own column and center forks over their outer replies.
+      const points = [];
+      let columns = 0, depth = 0;
+      function place(node) {
+        const point = { node, x: 0 };
+        points.push(point);
+        depth = Math.max(depth, node.ply);
+        const replies = children.get(node.id);
+        if (replies) {
+          const positions = replies.map(place);
+          point.x = (positions[0] + positions.at(-1)) / 2;
+        } else point.x = columns++;
+        return point.x;
+      }
+      place(nodes[0]);
+      return { points, columns, depth2D: depth };
+    }
+
+    function project2D(tree, width, height, camera) {
+      const span = tree.columns - 1;
+      const dx = Math.max(112, Math.min(148, (width - 128) / Math.max(1, span)));
+      const dy = Math.max(54, Math.min(84, (height - 156) / Math.max(1, tree.depth2D)));
+      const scale = Math.min(1.4, camera.zoom, camera.zoom * camera.branchSpread / 100,
+        camera.zoom * camera.levelSpacing / 100);
+      return tree.points.map(({ node, x }) => ({
+        node, scale, z: 0,
+        sx: width / 2 + camera.panX + (x - span / 2) * dx * camera.zoom * camera.branchSpread / 100,
+        sy: height / 2 + camera.panY + (tree.depth2D / 2 - node.ply) * dy * camera.zoom * camera.levelSpacing / 100,
+      }));
+    }
+
+    function labelBounds(point, textWidth, detailed) {
+      const { sx, sy, scale } = point;
+      const w = Math.min(100, Math.max(detailed ? 88 : 58, textWidth + 20)) * scale;
+      const h = (detailed ? 40 : 26) * scale;
+      return { x: sx - w / 2, y: sy - h / 2, w, h };
+    }
+
+    // Canvas normalizes opaque sRGB fill styles to #rrggbb.
+    function labelInk(fill) {
+      const [r, g, b] = [1, 3, 5].map(i => {
+        const v = parseInt(fill.slice(i, i + 2), 16) / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#ffffff';
+    }
+
     function projectTree(tree, width, height, camera, points = tree.points) {
       const { radius, height: baseHeight, rise } = tree;
       const cosY = Math.cos(camera.yaw), sinY = Math.sin(camera.yaw);
@@ -1431,7 +1490,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     let matrixKey;
     function renderMatrix(tree, projected) {
       // Preserve branch order for overlapping points even when camera depth changes.
-      const visible = tree.points.map(p => projected[p.node.id]).filter(p => p.radius);
+      const visible = tree.points.map(p => projected[p.node.id]).filter(p => p.radius || p.label);
       const key = [state.color, state.selectedId, state.graphPalette, scan?.results.size, analysis?.results.size];
       if (matrixKey && key.every((value, i) => value === matrixKey[i]) &&
           visible.length === matrixPoints.length && visible.every((p, i) => p.node === matrixPoints[i].node)) return;
@@ -1672,7 +1731,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     function visibleTree(nodes) {
       const focus = state.focusLine ? state.selectedId : null;
-      if (cachedTree?.source !== nodes || cachedTree.depth !== state.maxDepth ||
+      if (cachedTree?.source !== nodes || cachedTree.flat !== state.flat || cachedTree.depth !== state.maxDepth ||
           cachedTree.minGames !== state.minGames || cachedTree.focus !== focus ||
           cachedTree.spread !== state.branchSpread || cachedTree.spacing !== state.levelSpacing) {
         const graph = positionGraph();
@@ -1691,9 +1750,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         }
         cachedTree = {
           source: nodes, depth: state.maxDepth, minGames: state.minGames, focus,
-          spread: state.branchSpread, spacing: state.levelSpacing, ...growTree(visible),
+          spread: state.branchSpread, spacing: state.levelSpacing, flat: state.flat,
+          ...(state.flat ? layout2D(visible) : growTree(visible)),
         };
-        settleBranches();
+        if (!state.flat) settleBranches();
       }
       return cachedTree;
     }
@@ -1720,7 +1780,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       const dataset = getActiveDataset();
       const activePathIds = new Set(state.route);
       const tree = visibleTree(dataset.nodes);
-      const points = projectTree(tree, W, H, state);
+      const points = state.flat ? project2D(tree, W, H, state) : projectTree(tree, W, H, state);
       const projMap = Object.create(null);
       for (const item of points) {
         if (item.node.incoming) item.node = getNode(item.node.id);
@@ -1728,7 +1788,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }
       const selected = projMap[state.selectedId];
       if (state.revealSelection && selected) {
-        const dx = selected.sx < 48 || selected.sx > W - 48 ? W / 2 - selected.sx : 0;
+        const margin = state.flat ? 50 * selected.scale + 6 : 48;
+        const dx = selected.sx < margin || selected.sx > W - margin ? W / 2 - selected.sx : 0;
         const dy = selected.sy < 32 || selected.sy > H - 32 ? H / 2 - selected.sy : 0;
         state.panX += dx;
         state.panY += dy;
@@ -1736,7 +1797,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         state.revealSelection = false;
       }
 
-      drawGround(tree, W, H);
+      if (!state.flat) drawGround(tree, W, H);
       // Draw Edges (3D curved branches)
       const { parents } = positionGraph();
       for (const { node } of points) {
@@ -1815,32 +1876,41 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const isTransposition = Boolean(node.incoming);
         const ev = treeScore(node);
 
-        if (sx < -45 || sx > W + 45 || sy < -45 || sy > H + 45) return;
+        const margin = state.flat ? 50 * item.scale + 6 : 45;
+        if (sx < -margin || sx > W + margin || sy < -45 || sy > H + 45) return;
 
-        // Share the root's camera scale so perspective never reverses frequency rankings.
-        const r = nodeRadius(node.games, dataset.nodes[0].games, projMap.root.scale);
-        item.radius = r;
+        const detailed = isSelected || isHovered;
+        if (state.flat) {
+          ctx.font = '600 13px "JetBrains Mono", monospace';
+          item.label = labelBounds(item, ctx.measureText(node.move).width, detailed);
+        } else {
+          // Share the root's camera scale so perspective never reverses frequency rankings.
+          item.radius = nodeRadius(node.games, dataset.nodes[0].games, projMap.root.scale);
+        }
+        function nodePath(pad = 0) {
+          ctx.beginPath();
+          if (item.label) {
+            const { x, y, w, h } = item.label;
+            ctx.roundRect(x - pad, y - pad, w + pad * 2, h + pad * 2, 6 * item.scale + pad);
+          } else ctx.arc(sx, sy, item.radius + pad, 0, Math.PI * 2);
+        }
 
         const playerMove = node.ply > 0 && node.ply % 2 === (state.color === 'white' ? 1 : 0);
         const evalStroke = repertoire.imported || playerMove ? outlineColor(ev, pal) : null;
         if (evalStroke && !repertoire.imported) {
           ctx.save();
           ctx.globalAlpha = 0.32;
-          ctx.beginPath();
-          ctx.arc(sx, sy, r + 5.5, 0, Math.PI * 2);
+          nodePath(5.5);
           ctx.fillStyle = evalStroke;
           ctx.fill();
           ctx.restore();
         } else if (isSelected || isHovered) {
-          ctx.beginPath();
-          ctx.arc(sx, sy, r + 5, 0, Math.PI * 2);
+          nodePath(5);
           ctx.fillStyle = isSelected ? 'rgba(245, 158, 11, 0.22)' : 'rgba(160, 142, 122, 0.18)';
           ctx.fill();
         }
 
-        // Node sphere fill = Player Performance (Win Rate Gradient)
-        ctx.beginPath();
-        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        nodePath();
         if (node.ply === 0) {
           ctx.fillStyle = isSelected ? pal.evalEven : '#373432';
         } else if (state.lens === 'transpositions' && isTransposition) {
@@ -1851,27 +1921,43 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           // Default (Eval x Win %) & Frequency: smooth continuous Win % gradient
           ctx.fillStyle = winRateToGradientColor(node.winRate);
         }
-        const lighting = ctx.createRadialGradient(sx - r * 0.32, sy - r * 0.4, 0, sx, sy, r);
-        lighting.addColorStop(0, '#fff4de');
-        lighting.addColorStop(0.37, ctx.fillStyle);
-        lighting.addColorStop(1, '#34241d');
-        ctx.fillStyle = lighting;
+        if (!state.flat) {
+          const r = item.radius;
+          const lighting = ctx.createRadialGradient(sx - r * 0.32, sy - r * 0.4, 0, sx, sy, r);
+          lighting.addColorStop(0, '#fff4de');
+          lighting.addColorStop(0.37, ctx.fillStyle);
+          lighting.addColorStop(1, '#34241d');
+          ctx.fillStyle = lighting;
+        }
         ctx.fill();
 
         ctx.lineWidth = evalStroke ? 2.2 : 1.1;
         ctx.strokeStyle = evalStroke ?? (onActivePath ? '#A08E7A' : '#534434');
         ctx.stroke();
-        if (isSelected || isHovered) {
-          ctx.beginPath();
-          ctx.arc(sx, sy, r + 3, 0, Math.PI * 2);
+        if (detailed) {
+          nodePath(3);
           ctx.lineWidth = isSelected ? 1.6 : 1;
           ctx.strokeStyle = '#FFEEDE';
           ctx.stroke();
         }
-
+        if (state.flat) {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.scale(item.scale, item.scale);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = labelInk(ctx.fillStyle);
+          const maxWidth = item.label.w / item.scale - 12;
+          ctx.fillText(node.move, 0, detailed ? -7 : 0, maxWidth);
+          if (detailed) {
+            ctx.font = '500 11px "JetBrains Mono", monospace';
+            ctx.fillText(node.games + (node.games === 1 ? ' game' : ' games'), 0, 8, maxWidth);
+          }
+          ctx.restore();
+        }
       });
 
-      drawMoveLabels(sorted, activePathIds, W, H);
+      if (!state.flat) drawMoveLabels(sorted, activePathIds, W, H);
       ctx.restore();
       renderMatrix(tree, projMap);
     }
@@ -2045,7 +2131,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     function hit(item, x, y) {
       const label = item.label;
       if (label && x >= label.x && x <= label.x + label.w && y >= label.y && y <= label.y + label.h) return true;
-      return Math.hypot(x - item.sx, y - item.sy) <= Math.max(7, (item.radius || 0) + 3);
+      return !!item.radius && Math.hypot(x - item.sx, y - item.sy) <= Math.max(7, item.radius + 3);
     }
 
     let isDragging = false;
@@ -2084,7 +2170,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         }
         if (dragAxis === 'pitch' && travelX > Math.max(8, travelY / 3)) dragAxis = null;
         if (dragAxis === 'yaw' && travelY > Math.max(8, travelX / 3)) dragAxis = null;
-        if (!e.shiftKey) {
+        if (!state.flat && !e.shiftKey) {
           if (dragAxis !== 'pitch') state.yaw += dx * 0.007;
           if (dragAxis !== 'yaw') state.pitch = Math.max(-0.85, Math.min(0.85, state.pitch + dy * 0.006));
         } else {
@@ -2209,6 +2295,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     });
 
     // Camera buttons
+    const graphView = document.getElementById('btn-graph-view');
+    graphView.addEventListener('click', () => {
+      if (state.autoOrbit) document.getElementById('btn-auto-orbit').click();
+      if (forceFrame !== null) cancelAnimationFrame(forceFrame);
+      forceFrame = null;
+      state.flat = !state.flat;
+      const [flat, spatial] = graphView.children;
+      [flat.className, spatial.className] = [spatial.className, flat.className];
+      graphView.setAttribute('aria-label', state.flat ? 'Switch to 3D graph' : 'Switch to 2D graph');
+      document.getElementById('btn-auto-orbit').hidden = state.flat;
+      document.getElementById('camera-help').textContent = state.flat
+        ? 'Drag to pan · Scroll to zoom' : 'Drag to rotate · Shift-drag to pan';
+      resetBranches();
+      draw3DTree();
+    });
+
     document.getElementById('btn-zoom-in').addEventListener('click', () => {
       zoomBy(0.15);
     });
@@ -2378,7 +2480,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       repertoire = next;
       const workspace = document.getElementById('workspace');
       if (workspace.hidden) {
-        document.getElementById('player-controls').prepend(document.getElementById('btn-open-sync'));
+        graphView.after(document.getElementById('btn-open-sync'));
         document.getElementById('welcome').hidden = true;
         workspace.hidden = false;
         import('./chessground.min.js')

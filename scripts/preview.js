@@ -86,7 +86,7 @@
       yaw, pitch, zoom, panX, panY, selectedId } = state;
     try {
       const json = JSON.stringify({
-        dataset, color, graphPalette, lens, focusLine, boardFlipped, autoOrbit,
+        dataset, color, graphPalette, lens, focusLine, boardFlipped, autoOrbit, flat: state.flat,
         yaw, pitch, zoom, panX, panY, selectedId, route: state.route, opening: state.opening?.name ?? null,
         requestedMinimum, deep: Boolean(analysis), limits,
         ranges: Object.fromEntries(ranges.map(id => [id, byId(id).valueAsNumber])),
@@ -154,11 +154,12 @@
       if (button.dataset.lens === saved.lens && (!button.hidden || saved.lens === 'eval')) button.click();
     }
     if (saved.deep === true) engineToggle.click();
+    if (saved.flat === true && !state.flat) byId('btn-graph-view').click();
     for (const [key, min, max] of [['yaw', -1e6, 1e6], ['pitch', -0.85, 0.85],
       ['zoom', 0.45, 5], ['panX', -1e5, 1e5], ['panY', -1e5, 1e5]]) {
       if (Number.isFinite(saved[key]) && saved[key] >= min && saved[key] <= max) state[key] = saved[key];
     }
-    if (saved.autoOrbit === true) byId('btn-auto-orbit').click();
+    if (!state.flat && saved.autoOrbit === true) byId('btn-auto-orbit').click();
     draw3DTree();
   }
 

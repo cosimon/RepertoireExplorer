@@ -1,6 +1,6 @@
 # Repertoire Explorer
 
-Explore your own chess openings as a 3D graph. Selecting a move updates the board, notation, statistics and continuations. My Repertoire separates your games as White and Black.
+Explore your own chess openings as a 2D or 3D graph. Selecting a move updates the board, notation, statistics and continuations. My Repertoire separates your games as White and Black.
 
 Move orders that reach the same position at the same depth join at one node. The position pools results and replies across those routes. Continuation cards count games that played each move from the current position. Previous and Study line follow the route you took. The Transpositions lens highlights joins. Later repetitions remain at their own depth.
 
@@ -58,6 +58,8 @@ Outlines show the evaluation from your repertoire side. The palette legend marks
 The graph below the board plots every drawn node from your side. The horizontal axis shows Stockfish scores in pawns, with more space near zero. The vertical axis shows your win rate. **Prune** marks negative scores. **Study** marks favorable positions where you win fewer than half your games. Unscored moves appear in the **?** column. Hover for details or click to highlight the move in the tree. Click again to cycle through overlapping moves.
 
 ## Explore an opening
+
+Use the **2D / 3D** switch to the left of **Sync Games** to change views while keeping your selected move. In 2D, each row represents one half-move, with Start at the bottom. Select a colored move label to inspect it or hover to see its game count. Drag to pan and scroll to zoom. Switching views resets the camera and stops auto-orbit.
 
 Use **Opening** to switch between the most frequent opening families for the current color or **All openings**. The badge shows the total for that color. The tree, inspector and branch percentages use the selected family. **Focus line** keeps the selected path and the next available moves visible. Step back to see alternatives.
 

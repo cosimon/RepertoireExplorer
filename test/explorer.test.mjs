@@ -22,7 +22,7 @@ test('inline scripts compile and literal DOM lookups have unique targets', () =>
 const boundary = app.indexOf('const canvas =');
 assert.ok(boundary > 0, 'Update the model extraction boundary after moving canvas setup');
 const model = runInNewContext(app.slice(0, boundary) + '\n' +
-  '({state, getActiveDataset, getPathToNode, getChildren, passesFilters, parseFenBoard, sampleOpenings, growTree, projectTree, nodeRadius, repel, relaxTree})');
+  '({state, getActiveDataset, getPathToNode, getChildren, passesFilters, parseFenBoard, sampleOpenings, growTree, projectTree, layout2D, project2D, nodeRadius, repel, relaxTree})');
 
 function importedLines(...lines) {
   return restoreGames({
@@ -260,6 +260,45 @@ test('minimum games is inclusive and composes with depth and move navigation', (
   } finally {
     Object.assign(model.state, previous);
   }
+});
+
+test('2D move labels stay centered, clickable across their width and legible on each fill', () => {
+  const { labelBounds, labelInk, hit } = runInNewContext(app.slice(0, boundary) +
+    app.slice(app.indexOf('function hit(item'), app.indexOf('let isDragging')) +
+    '\n({ labelBounds, labelInk, hit })');
+  const point = { sx: 120, sy: 80, scale: 1 };
+  point.label = labelBounds(point, 60, false);
+  assert.equal(point.label.x, 80);
+  assert.equal(point.label.y, 67);
+  assert.ok(hit(point, 158, 80));
+  assert.ok(!hit(point, 161, 80));
+  assert.ok(!hit(point, 120, 96));
+  point.label = labelBounds(point, 60, true);
+  assert.ok(hit(point, 120, 96));
+  assert.equal(labelInk('#373432'), '#ffffff');
+  assert.equal(labelInk('#fde047'), '#000000');
+});
+
+test('2D places replies in separate columns on equal ply rows without perspective', () => {
+  const nodes = [
+    { id: 'root', parent: null, ply: 0 },
+    { id: 'a', parent: 'root', ply: 1 }, { id: 'b', parent: 'root', ply: 1 },
+    { id: 'c', parent: 'a', ply: 2 }, { id: 'd', parent: 'a', ply: 2 },
+  ];
+  const tree = model.layout2D(nodes);
+  const view = camera => model.project2D(tree, 900, 600, { ...model.state, ...camera });
+  const [root, a, c, d, b] = view();
+  assert.ok(root.sy > a.sy && a.sy > c.sy);
+  assert.equal(a.sy, b.sy);
+  assert.equal(a.sx, (c.sx + d.sx) / 2);
+  assert.ok(c.sx < d.sx && d.sx < b.sx);
+  assert.deepEqual(view({ yaw: 1, pitch: 0.7 }), view());
+  const shifted = view({ panX: 10, panY: 15, zoom: 2 });
+  assert.equal(shifted[2].sx, 460 + 2 * (c.sx - 450));
+  assert.equal(shifted[2].sy, 315 + 2 * (c.sy - 300));
+  const [only] = model.project2D(model.layout2D(nodes.slice(0, 1)), 900, 600, model.state);
+  assert.equal(only.sx, 450);
+  assert.equal(only.sy, 300);
 });
 
 test('3D branches rise from their parent at independent distances from the trunk', () => {
