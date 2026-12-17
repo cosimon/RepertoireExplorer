@@ -25,7 +25,7 @@ export async function siteFiles({ preview = false } = {}) {
   })]).process('@tailwind base; @tailwind components; @tailwind utilities;', { from: undefined });
   const bundles = await build({
     absWorkingDir: fileURLToPath(root),
-    entryPoints: ['sync-worker.mjs', 'analysis.mjs'],
+    entryPoints: ['sync-worker.mjs', 'analysis.mjs', 'study.mjs'],
     outdir: 'dist',
     format: 'esm',
     bundle: true,
@@ -40,7 +40,10 @@ export async function siteFiles({ preview = false } = {}) {
   for (const file of bundles.outputFiles) files.set(basename(file.path), file.contents);
   if (preview) {
     files.set('preview.js', await readFile(new URL('scripts/preview.js', root)));
-    files.set('index.html', files.get('index.html').replace('</body>', '<script src="./preview.js"></script></body>'));
+    // Gate the first paint even while the preview script is downloading.
+    files.set('index.html', files.get('index.html')
+      .replace('id="welcome"', 'id="welcome" aria-busy="true"')
+      .replace('</body>', '<script src="./preview.js"></script></body>'));
   }
   for (const [name, path] of Object.entries({
     'stockfish.js': 'node_modules/stockfish/bin/stockfish-19-lite-single.js',

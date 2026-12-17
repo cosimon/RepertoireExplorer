@@ -4,10 +4,10 @@ import book from './openings.json' with { type: 'json' };
 const maxGames = 5000;
 const depth = 20;
 
-async function request(url, signal, accept = 'application/json') {
+async function request(url, signal, accept = 'application/json', body) {
   let response;
   try {
-    response = await fetch(url, { signal, headers: { Accept: accept } });
+    response = await fetch(url, { signal, headers: { Accept: accept }, ...(body && { method: 'POST', body }) });
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new Error('Cannot reach the provider. Check your connection or import a PGN file.');
@@ -69,28 +69,66 @@ async function* gameLines(body) {
   if (pending.trim()) yield pending;
 }
 
-async function* lichess(user, signal, limit) {
-  const url = 'https://lichess.org/api/games/user/' + encodeURIComponent(user)
-    + '?max=' + limit + '&moves=true&clocks=false&evals=false&finished=true';
-  const response = await request(url, signal, 'application/x-ndjson');
+async function* lichessExport(url, signal, body) {
+  const response = await request(url, signal, 'application/x-ndjson', body);
   for await (const line of gameLines(response.body)) {
     if (!line.trim()) continue;
     const game = JSON.parse(line);
-    if (game.variant !== 'standard' || !game.moves) continue;
+    if (game.variant !== 'standard') continue;
     if (!game.winner && !['draw', 'stalemate', 'timeout', 'outoftime'].includes(game.status)) continue;
     yield {
+      id: game.id,
       white: game.players.white.user?.id, black: game.players.black.user?.id,
       winner: game.winner ?? 'draw', moves: game.moves,
     };
   }
 }
 
-async function* chesscom(user, signal, limit, report) {
+async function* lichess(user, signal, limit, report, cached) {
+  const url = 'https://lichess.org/api/games/user/' + encodeURIComponent(user)
+    + '?max=' + limit + '&moves=' + !cached.size + '&clocks=false&evals=false&finished=true';
+  if (!cached.size) {
+    yield* lichessExport(url, signal);
+    return;
+  }
+  report('Checking game IDs');
+  const recent = new Map();
+  for await (const game of lichessExport(url, signal)) {
+    if (!game.id) throw new Error('Missing game ID.');
+    recent.set(game.id, cached.get(game.id));
+  }
+  // Finish streaming the profile before starting sequential exports (300 IDs per request).
+  const ids = [...recent.keys()].filter(id => !cached.has(id));
+  for (let i = 0; i < ids.length; i += 300) {
+    report('Downloading new games');
+    const batch = new Set(ids.slice(i, i + 300));
+    const endpoint = 'https://lichess.org/api/games/export/_ids?moves=true&clocks=false&evals=false';
+    for await (const game of lichessExport(endpoint, signal, [...batch].join(','))) {
+      if (batch.delete(game.id)) recent.set(game.id, game);
+    }
+    if (batch.size) throw new Error('Incomplete game export. Try syncing again.');
+  }
+  yield* recent.values();
+}
+
+async function* chesscom(user, signal, limit, report, cached, accepted) {
   const base = 'https://api.chess.com/pub/player/' + encodeURIComponent(user) + '/games/';
   const { archives } = await (await request(base + 'archives', signal)).json();
-  for (const archive of archives.reverse()) {
+  const months = new Map();
+  for (const game of cached.values()) {
+    if (!months.has(game.month)) months.set(game.month, []);
+    months.get(game.month).push(game);
+  }
+  const currentMonth = new Date().toISOString().slice(0, 7).replace('-', '/');
+  for (const [index, archive] of archives.reverse().entries()) {
     const month = archive.match(/\d{4}\/\d{2}$/)?.[0];
     if (!month) throw new Error('Unexpected archive format.');
+    const known = months.get(month) ?? [];
+    // Refresh the newest archive. Older months only need fetching for deeper history.
+    if (index && (known.length >= limit - accepted() || known.some(game => game.completeMonth))) {
+      yield* known;
+      continue;
+    }
     report('Downloading ' + month);
     const response = await request(base + month, signal);
     const decoder = new TextDecoder();
@@ -102,11 +140,19 @@ async function* chesscom(user, signal, limit, report) {
       report('Downloading ' + month + ' · ' + Math.ceil(bytes / 1024).toLocaleString() + ' KB');
     }
     const data = JSON.parse(json + decoder.decode());
+    const downloaded = [];
     for (const game of data.games.slice().reverse()) {
       if (game.rules !== 'chess' || !game.pgn) continue;
-      const parsed = parsePgn(game.pgn);
-      if (parsed) yield { ...parsed, white: game.white.username, black: game.black.username };
+      const id = game.uuid || game.url;
+      const parsed = cached.get(id) ?? parsePgn(game.pgn);
+      if (parsed) {
+        const record = { ...parsed, id, month, white: game.white.username, black: game.black.username };
+        downloaded.push(record);
+        yield record;
+      }
     }
+    // Breaking at the slider limit skips this step, leaving partial months eligible for backfill.
+    if (month < currentMonth) for (const game of downloaded) game.completeMonth = true;
   }
 }
 
@@ -216,7 +262,7 @@ function repertoireForColor(games, color) {
   return all;
 }
 
-export async function importGames(input, signal, progress = () => {}, records) {
+export async function importGames(input, signal, progress = () => {}, records, previous = []) {
   const games = { white: [], black: [] };
   const selected = accounts(input);
   let total = 0;
@@ -230,13 +276,19 @@ export async function importGames(input, signal, progress = () => {}, records) {
   let completed = 0;
   for (const { key, provider, name, load, limit } of selected) {
     const user = name.toLowerCase();
+    const cached = new Map(previous.filter(r => r.key === key && r.game.id)
+      .map(r => [r.game.id, r.game]));
+    const seen = new Set();
     let count = 0;
     const report = stage => progress({ provider, stage, completed, total });
     report('Connecting');
     try {
-      for await (const game of load(user, signal, limit, report)) {
+      for await (const game of load(user, signal, limit, report, cached, () => count)) {
         signal?.throwIfAborted();
+        const { id } = game;
+        if (!game.moves || (id && seen.has(id))) continue;
         if (!addGame(games, game, user)) continue;
+        if (id) seen.add(id);
         records?.push({ key, game });
         completed++;
         count++;
@@ -246,6 +298,11 @@ export async function importGames(input, signal, progress = () => {}, records) {
     } catch (error) {
       throw new Error(provider + ': ' + error.message);
     }
+    for (const [id, game] of cached) {
+      if (seen.has(id) || !addGame(games, game, user)) continue;
+      records?.push({ key, game });
+      count++;
+    }
     if (!count) throw new Error(provider + ' returned no usable standard games for ' + name + '.');
   }
   progress({ stage: 'Building your opening tree', completed, total });
@@ -254,14 +311,12 @@ export async function importGames(input, signal, progress = () => {}, records) {
 
 export function restoreGames({ input, records }) {
   const selected = accounts(input);
-  const remaining = new Map(selected.map(({ key }) => [key, maxGames]));
   const games = { white: [], black: [] };
   if (!Array.isArray(records) || !records.length) throw new Error('Missing games.');
   for (const { key, game } of records) {
     const account = selected.find(a => a.key === key);
-    if (!account || !remaining.get(key) || !['white', 'black', 'draw'].includes(game.winner)
+    if (!account || !['white', 'black', 'draw'].includes(game.winner)
         || !addGame(games, game, account.name.toLowerCase())) throw new Error('Invalid saved game.');
-    remaining.set(key, remaining.get(key) - 1);
   }
   return repertoire(games, selected);
 }

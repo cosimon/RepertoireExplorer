@@ -1,34 +1,81 @@
-// Loaded only by the loopback preview. Keep a single atomic snapshot per origin.
+// Loaded only by the loopback preview.
 (() => {
   const database = new Promise((resolve, reject) => {
     const request = indexedDB.open('repertoire-explorer', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('imports');
+    request.onblocked = () => reject(new Error('Local game storage is blocked'));
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve(request.result);
   });
 
-  async function snapshot(value) {
+  function accountKeys(input) {
+    return ['cc', 'li'].filter(key => input[key + 'User'])
+      .map(key => [key, key + '/' + input[key + 'User'].toLowerCase()]);
+  }
+
+  // Commit both account histories and the active selection in one transaction.
+  async function snapshot({ value, input, clear = false } = {}) {
     const db = await database;
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('imports', value ? 'readwrite' : 'readonly');
+      const tx = db.transaction('imports', value || clear ? 'readwrite' : 'readonly');
       const store = tx.objectStore('imports');
-      const request = value ? store.put(value, 'games-v1') : store.get('games-v1');
-      tx.oncomplete = () => resolve(request.result);
+      let saved;
+      const readAccounts = selection => accountKeys(selection).map(([, name]) => store.get(name));
+      let requests;
       tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => {
+        if (requests) saved.records = requests.flatMap(request => request.result ?? []);
+        resolve(saved);
+      };
+      if (clear) {
+        store.clear();
+      } else if (value) {
+        try {
+          if (value.online) {
+            for (const [key, name] of accountKeys(value.input)) {
+              store.put(value.records.filter(record => record.key === key), name);
+            }
+            store.put({ input: value.input, id: value.id, online: true }, 'games-v1');
+          } else {
+            store.put(value, 'games-v1');
+          }
+        } catch (error) {
+          tx.abort();
+          reject(error);
+        }
+      } else if (input) {
+        saved = { input };
+        requests = readAccounts(input);
+      } else {
+        const request = store.get('games-v1');
+        request.onsuccess = () => {
+          saved = request.result;
+          // PGNs and older snapshots already contain their records.
+          if (saved?.online) requests = readAccounts(saved.input);
+        };
+      }
     });
   }
 
+  loadCachedGames = async input => {
+    // A disabled database still permits session-only imports. If an open database
+    // fails mid-read, stop the sync so a partial history cannot overwrite it.
+    if (!await database.catch(() => null)) return [];
+    return (await snapshot({ input })).records;
+  };
   const hint = document.createElement('p');
   hint.className = 'font-body text-body-sm text-on-surface-variant';
   hint.textContent = 'Local preview saves games, usernames and settings in this browser. Clear site data to remove them.';
   document.getElementById('sync-form').prepend(hint);
+  document.getElementById('sync-description').textContent = 'Choose how many recent games to check. New games are added to the saved history for each selected account.';
 
   const settingsKey = 'repertoire-explorer.settings.v1';
   const ranges = ['depth-slider', 'branch-spread', 'level-spacing', 'gravity', 'repulsion'];
   const fields = { cc: inputChessCom, li: inputLichess };
   const limits = {};
   const byId = id => document.getElementById(id);
-  let dataset = 'demo';
+  let dataset = null;
+  let pendingView;
   let ready = false;
   let lastSettings;
   let warned = false;
@@ -43,6 +90,7 @@
         yaw, pitch, zoom, panX, panY, selectedId, opening: state.opening?.name ?? null,
         requestedMinimum, deep: Boolean(analysis), limits,
         ranges: Object.fromEntries(ranges.map(id => [id, byId(id).valueAsNumber])),
+        ...pendingView,
         users: { cc: inputChessCom.value.trim(), li: inputLichess.value.trim() },
       });
       if (json === lastSettings) return;
@@ -69,6 +117,15 @@
       const limit = saved.limits?.[key];
       if (limit?.name === field.value && Number.isInteger(limit.value)) limits[key] = limit;
     }
+    // Avoid activating board controls or starting analysis on the welcome screen.
+    if (!repertoire.imported) {
+      pendingView = { ...saved, dataset: null, limits };
+      return;
+    }
+    restoreView(saved);
+  }
+
+  function restoreView(saved) {
     if (Number.isInteger(saved.requestedMinimum) && saved.requestedMinimum > 0) {
       requestedMinimum = Math.min(10000, saved.requestedMinimum);
     }
@@ -119,21 +176,45 @@
   new MutationObserver(saveSettings).observe(engineToggle, { attributes: true, attributeFilter: ['aria-pressed'] });
 
   const restore = new AbortController();
+  const deleteGames = byId('btn-delete-games');
+  deleteGames.hidden = false;
+  deleteGames.addEventListener('click', async () => {
+    if (pendingImport || deleteGames.disabled) return;
+    if (!window.confirm('Delete all saved games from this browser, including all Chess.com and Lichess accounts and imported PGNs? This cannot be undone. Your settings and online games will be kept.')) return;
+    deleteGames.disabled = submitSync.disabled = true;
+    try {
+      await snapshot({ clear: true });
+      restore.abort();
+      window.location.reload();
+    } catch (error) {
+      console.warn('Could not delete local games', error);
+      deleteGames.disabled = submitSync.disabled = false;
+      statusMessage('Could not delete local games. Check browser storage and try again.', true);
+    }
+  });
+
   afterImport = next => {
     restore.abort();
     const saved = next.savedGames;
     delete next.savedGames;
     saved.id = dataset = crypto.randomUUID();
+    if (pendingView) {
+      const view = pendingView;
+      pendingView = undefined;
+      try { restoreView(view); }
+      catch (error) { console.warn('Could not restore preferences', error); }
+    }
     ready = true;
     saveSettings();
-    snapshot(saved).catch(error => {
+    snapshot({ value: saved }).catch(error => {
       console.warn('Could not save games locally', error);
       hint.textContent = 'Browser storage unavailable. This import is available for this session only.';
     });
   };
 
   snapshot().then(async savedGames => {
-    if (!savedGames || restore.signal.aborted) return;
+    if (!savedGames?.records?.length || restore.signal.aborted) return;
+    byId('restore-status').textContent = 'Loading saved games…';
     const next = await runSync(false, { savedGames }, undefined, restore.signal);
     if (!restore.signal.aborted) {
       dataset = savedGames.id;
@@ -142,6 +223,7 @@
   }).catch(error => {
     if (!restore.signal.aborted) console.warn('Could not restore local games', error);
   }).finally(() => {
+    byId('welcome').removeAttribute('aria-busy');
     if (restore.signal.aborted) return;
     try { restoreSettings(); }
     catch (error) { console.warn('Could not restore preferences', error); }

@@ -110,11 +110,26 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     #board-pieces { position: absolute; inset: 0; pointer-events: none; }
     /* Match the grid even when Chessground rounds its container to a multiple of eight. */
     #board-pieces cg-container { width: 100% !important; height: 100% !important; }
-    #board-pieces piece {
+    #board-pieces piece, #practice piece {
       background: center / 80% 80% no-repeat;
       filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.1)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.06));
     }
     #board-pieces square.last-move { box-shadow: inset 0 0 0 2px #F59E0B; }
+    #study-dialog {
+      width: min(100vw, max(510px, 100dvh - 205px), 850px);
+      max-width: 100vw; max-height: 100dvh; height: 100dvh;
+      margin: 0 0 0 auto; overflow-y: auto;
+    }
+    #study-dialog::backdrop { background: rgb(16 14 12 / 68%); }
+    #study-dialog button { padding: 6px 12px; border: 1px solid #534434; border-radius: 6px; }
+    #study-dialog button:hover, #study-options button { color: #FFC174; border-color: currentColor; }
+    #study-options button:hover { background: #472A00; }
+    #practice { position: absolute; inset: 0; }
+    #practice cg-container { width: 100% !important; height: 100% !important; }
+    #practice square.last-move { background: rgb(255 193 116 / 40%); }
+    #practice square.selected { background: rgb(68 226 205 / 48%); }
+    #practice square.move-dest { background: radial-gradient(#15131188 19%, transparent 21%); }
+    #practice square.oc.move-dest { box-shadow: inset 0 0 0 5px #15131188; }
     .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
       display: inline-block;
       width: 1em;
@@ -145,6 +160,36 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     #force-controls .line-filter { flex-basis:100%; }
     #force-controls #min-games-value { width:5ch; }
     #sync-modal > div { max-height: 92vh; overflow-y: auto; }
+    #explorer:has(#workspace[hidden]) > header > div:first-child > :not(:first-child),
+    #explorer:has(#workspace[hidden]) #player-controls { display: none; }
+    #welcome {
+      padding-block: 3rem 12vh;
+      background: radial-gradient(ellipse at center, #221f1d, #151311 70%);
+    }
+    #welcome[aria-busy="true"] > :is(#welcome-title, p, #btn-open-sync),
+    #welcome:not([aria-busy="true"]) #restore-status { display: none; }
+    #restore-status { margin-top: 1.25rem; font-size: 1.25rem; }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes restore-pulse { to { opacity: .45; } }
+      #welcome[aria-busy="true"] > svg { animation: restore-pulse 1s ease-in-out infinite alternate; }
+    }
+    #welcome-title { margin: 1.25rem 0 .6rem; font-size: clamp(1.75rem, 4vw, 2.5rem); font-weight: 600; line-height: 1.2; }
+    #welcome p { max-width: 26rem; line-height: 1.6; }
+    #welcome #btn-open-sync {
+      margin-top: 2rem; padding: .85rem 1.75rem; font-size: 1rem;
+      background: #f59e0b; color: #3b2200; border-color: #ffc174;
+    }
+    #welcome #btn-open-sync span { color: inherit; }
+    #welcome #btn-open-sync:hover { background: #ffc174; }
+    @keyframes sync-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 #f59e0b00; }
+      50% { background: #ffc174; box-shadow: 0 0 0 7px #f59e0b30, 0 0 32px #f59e0b40; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #explorer:has(#sync-modal[hidden]) #welcome #btn-open-sync:not(:hover):not(:focus-visible) {
+        animation: sync-pulse 1.8s ease-in-out infinite;
+      }
+    }
     #sync-progress { width: 100%; height: 12px; accent-color: #44E2CD; }
     input[type="range"] {
       accent-color: #F59E0B;
@@ -153,7 +198,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 </head>
 <body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
 
-  <div class="min-h-[1024px] flex flex-col bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div id="explorer" class="min-h-screen flex flex-col bg-surface">
 
     <!-- Top Utility Bar -->
     <header class="border-b border-outline-variant bg-surface-container-low px-gutter-lg py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
@@ -161,7 +206,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <!-- Brand -->
         <div class="flex items-center gap-gutter-sm">
           <div class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center">
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_tree</span>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+              <path d="M9 4h2v5H5v5H3V7h6zm2 3h6v7h-2V9h-4z"/>
+              <rect x="7" y="1" width="6" height="5" rx="1"/><rect x="1" y="13" width="6" height="5" rx="1"/><rect x="13" y="13" width="6" height="5" rx="1"/>
+            </svg>
           </div>
           <div class="flex flex-col">
             <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface leading-none">Repertoire Explorer</span>
@@ -176,20 +224,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <!-- Active Player Context Pill -->
         <div id="player-badge" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-surface-container border border-outline-variant">
           <span class="w-2 h-2 rounded-full bg-secondary" aria-hidden="true"></span>
-          <span id="player-name" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Sample · Elena_V</span>
-          <span id="player-elo" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">2140</span>
-          <span id="player-games" data-design-text-token="body-sm" class="font-body text-body-sm text-outline tabular-nums">· 840 games</span>
+          <span id="player-name" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface"></span>
+          <span id="player-elo" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums"></span>
+          <span id="player-games" data-design-text-token="body-sm" class="font-body text-body-sm text-outline tabular-nums"></span>
         </div>
       </div>
 
       <!-- Right Controls: Sync Games + White / Black Perspective -->
-      <div class="flex items-center gap-gutter-md">
-        <!-- COMPONENT: button-with-icon -->
-        <button id="btn-open-sync" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-lg hover:bg-surface-bright hover:border-primary transition-colors duration-state-change ease-state-change">
-          <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">sync</span>
-          <span data-design-text-token="label-lg">Sync Games</span>
-        </button>
-
+      <div id="player-controls" class="flex items-center gap-gutter-md">
         <!-- COMPONENT: tabs-horizontal -->
         <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
           <div role="tablist" aria-label="Repertoire color" class="inline-flex items-center p-gutter-xs rounded-sm bg-surface-container-lowest border border-outline-variant gap-gutter-xs">
@@ -204,8 +246,28 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </div>
     </header>
 
+    <section id="welcome" aria-labelledby="welcome-title" class="flex-1 flex flex-col items-center justify-center text-center px-gutter-lg">
+      <svg width="144" height="100" viewBox="0 0 144 100" aria-hidden="true" fill="none" stroke-width="2" stroke-linecap="round">
+        <path stroke="#534434" d="M72 87V69Q72 61 62 56L28 40Q20 36 20 26V19M72 82V70Q72 61 82 56L114 41Q124 36 124 26V19"/>
+        <path stroke="#44E2CD" d="M72 57V43Q72 37 80 32L99 20"/>
+        <path stroke="#FFC174" d="M72 87V10"/>
+        <g fill="#534434"><circle cx="20" cy="19" r="4"/><circle cx="124" cy="19" r="4"/></g>
+        <circle cx="99" cy="20" r="5" fill="#44E2CD"/>
+        <g fill="#FFC174"><circle cx="72" cy="10" r="5"/><circle cx="72" cy="42" r="4"/><circle cx="72" cy="87" r="7"/></g>
+      </svg>
+      <div id="restore-status" role="status" class="font-headline">Checking for saved games…</div>
+      <h1 id="welcome-title" class="font-headline">Explore your openings</h1>
+      <p class="text-on-surface-variant">Sync games from Chess.com or Lichess, or import a PGN file to build your repertoire.</p>
+      <button id="btn-open-sync" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-lg hover:bg-surface-bright hover:border-primary transition-colors duration-state-change ease-state-change">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10a9 9 0 0 1 15-5l3 3m0-5v5h-5M21 14a9 9 0 0 1-15 5l-3-3m0 5v-5h5"/>
+        </svg>
+        <span data-design-text-token="label-lg">Sync Games</span>
+      </button>
+    </section>
+
     <!-- Main Split Workspace: Large 3D Tree (Left) + Chess Board & Notation (Right) -->
-    <main class="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_440px]">
+    <main id="workspace" hidden class="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_440px]">
 
       <!-- LEFT / MAIN: 3D Mathematical Tree Visualization -->
       <section id="tree-panel" aria-label="Opening repertoire tree" class="relative bg-surface-container-lowest border-b lg:border-b-0 lg:border-r border-outline-variant min-h-[560px] lg:min-h-[840px] flex flex-col justify-between overflow-hidden">
@@ -359,6 +421,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
         <!-- 2. Interactive Chess Board -->
         <section aria-label="Current Chess Position" class="flex flex-col gap-gutter-sm">
+          <button hidden id="begin-study" class="rounded bg-primary text-on-primary font-semibold py-2 hover:brightness-110">Study line</button>
           <div class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant">
             <div class="relative aspect-square w-full rounded-sm overflow-hidden border border-outline-variant">
               <div id="chess-board" class="grid grid-cols-8 grid-rows-8 h-full" role="grid" aria-label="Chess board"></div>
@@ -508,6 +571,24 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </aside>
 
     </main>
+    <dialog id="study-dialog" aria-labelledby="study-title" class="bg-surface-container text-on-surface p-4">
+      <div class="flex items-center gap-2 text-sm">
+        <h2 id="study-title" class="font-semibold text-primary mr-auto">Study line</h2>
+        <button id="study-restart">Restart</button>
+        <button id="study-flip">Flip</button>
+        <button id="study-exit">Exit</button>
+      </div>
+      <p id="study-history" class="my-2 font-mono text-sm whitespace-nowrap overflow-x-auto"></p>
+      <div class="relative aspect-square rounded overflow-hidden">
+        <div id="practice-grid" class="grid grid-cols-8 grid-rows-8 h-full"></div>
+        <div id="practice"></div>
+      </div>
+      <div aria-live="polite" class="mt-3">
+        <div id="study-phase" class="text-secondary text-sm font-semibold"></div>
+        <p id="study-message" class="my-1 text-sm"></p>
+        <div id="study-options" class="flex flex-wrap gap-2 font-mono text-sm"></div>
+      </div>
+    </dialog>
 
     <!-- Sync Games Modal (Hidden by default) -->
     <div id="sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title" hidden class="fixed inset-0 z-50 bg-surface/80 flex items-center justify-center p-gutter-lg">
@@ -515,7 +596,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <header class="flex items-start justify-between gap-gutter-md">
           <div class="flex flex-col gap-gutter-xs">
             <h2 id="sync-modal-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Import My Games</h2>
-            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Check one or both profiles, then choose how many recent games to import. This replaces your tree until you refresh.</p>
+            <p id="sync-description" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Check one or both profiles, then choose how many recent games to import. This replaces your tree until you refresh.</p>
           </div>
           <button id="btn-close-sync" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close sync dialog" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high border border-outline-variant text-on-surface hover:bg-surface-bright hover:text-primary transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
@@ -552,7 +633,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <p id="sync-status" role="status" data-design-text-token="body-sm" hidden class="font-body text-body-sm text-secondary"></p>
 
           <!-- Actions -->
-          <footer class="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+          <footer class="flex flex-wrap items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+            <button id="btn-delete-games" type="button" hidden class="mr-auto py-gutter-sm font-label text-label-lg text-error hover:underline disabled:opacity-50">Delete local games</button>
             <button id="btn-cancel-sync" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center px-gutter-lg py-gutter-sm rounded-sm bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-lg hover:bg-surface-bright transition-colors duration-state-change">
               <span data-design-text-token="label-lg">Cancel</span>
             </button>
@@ -803,7 +885,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       styles.textContent = Object.entries(PIECE_SVG).map(([key, svg]) => {
         const color = key === key.toLowerCase() ? 'black' : 'white';
         const image = svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
-        return `#board-pieces piece.${color}.${roles[key.toLowerCase()]} { background-image: url("data:image/svg+xml,${encodeURIComponent(image)}"); }`;
+        return `:is(#board-pieces,#practice) piece.${color}.${roles[key.toLowerCase()]} { background-image: url("data:image/svg+xml,${encodeURIComponent(image)}"); }`;
       }).join('\n');
       document.head.appendChild(styles);
       const node = getNode(state.selectedId);
@@ -815,6 +897,24 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 160 },
       });
       renderSquares(node);
+      const study = document.getElementById('begin-study');
+      study.hidden = false;
+      study.onclick = async () => {
+        const path = getPathToNode(state.selectedId);
+        if (path.length === 1) {
+          let next;
+          while ((next = getChildren(path.at(-1).id)[0])) path.push(next);
+        }
+        const scores = path.map(n => repertoire.imported ? matrixPoint(n).score : parseFloat(n.eval));
+        const options = { path, scores, color: state.color, flipped: state.boardFlipped, Chessground, renderSquares };
+        try {
+          const { startStudy } = await import('./study.js');
+          startStudy(options);
+        } catch (error) {
+          console.error(error);
+          study.textContent = 'Study unavailable · Retry';
+        }
+      };
     }
 
     function renderBoard(node) {
@@ -823,16 +923,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
 
     // Keep the labeled grid accessible beneath Chessground and usable in the file demo.
-    function renderSquares(node) {
-      const boardEl = document.getElementById('chess-board');
+    function renderSquares(node, boardEl = document.getElementById('chess-board'), flipped = state.boardFlipped) {
       const board = parseFenBoard(node.fen);
       const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
       let html = '';
 
       for (let rIdx = 0; rIdx < 8; rIdx++) {
-        const r = state.boardFlipped ? 7 - rIdx : rIdx;
+        const r = flipped ? 7 - rIdx : rIdx;
         for (let cIdx = 0; cIdx < 8; cIdx++) {
-          const c = state.boardFlipped ? 7 - cIdx : cIdx;
+          const c = flipped ? 7 - cIdx : cIdx;
           const isLight = (r + c) % 2 === 0;
           const sqName = files[c] + (8 - r);
           const isHighlight = !chessground && node.lastMove?.includes(sqName);
@@ -2139,6 +2238,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
 
     function setBusy(busy) {
+      document.getElementById('btn-delete-games').disabled = busy;
       submitSync.disabled = busy || !localHelp.hidden;
       inputChessCom.disabled = inputLichess.disabled = pgn.disabled = busy;
       for (const slider of options.querySelectorAll('input')) slider.disabled = busy;
@@ -2211,7 +2311,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       if (e.key === 'Escape' && !syncModal.hidden) closeSyncModal();
     });
 
-    function runSync(checking, input, file, signal) {
+    function runSync(checking, input, file, signal, previous) {
       const worker = new Worker('./sync-worker.js');
       return new Promise((resolve, reject) => {
         signal.addEventListener('abort', () => reject(signal.reason), { once: true });
@@ -2224,13 +2324,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           if (completed || !provider) progress.value = completed;
           statusMessage([provider, stage, completed + ' / ' + total + ' games'].filter(Boolean).join(' · '));
         };
-        worker.postMessage({ checking, input, file });
+        worker.postMessage({ checking, input, file, previous });
       }).finally(() => worker.terminate());
     }
 
-    let afterImport;
+    let afterImport, loadCachedGames;
     function applyRepertoire(next) {
       repertoire = next;
+      const workspace = document.getElementById('workspace');
+      if (workspace.hidden) {
+        document.getElementById('player-controls').prepend(document.getElementById('btn-open-sync'));
+        document.getElementById('welcome').hidden = true;
+        workspace.hidden = false;
+        import('./chessground.min.js')
+          .then(({ Chessground }) => mountBoard(Chessground))
+          .catch(error => console.warn('Using static board', error));
+      }
       startScan(next);
       document.getElementById('player-name').textContent = next.player;
       document.getElementById('player-elo').hidden = true;
@@ -2259,7 +2368,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           if (!input.limits.cc) delete input.ccUser;
           if (!input.limits.li) delete input.liUser;
         }
-        const next = await runSync(checking, input, file, controller.signal);
+        const previous = !checking && !file ? await loadCachedGames?.(input) : undefined;
+        if (controller.signal.aborted) return;
+        const next = await runSync(checking, input, file, controller.signal, previous);
         if (controller.signal.aborted) return;
         if (checking) return showProfiles(next);
         applyRepertoire(next);
@@ -2281,13 +2392,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       state.revealSelection = true;
       draw3DTree();
     }).observe(canvas);
-    refreshOpenings();
-    if (location.protocol !== 'file:') {
-      startScan(repertoire);
-      import('./chessground.min.js')
-        .then(({ Chessground }) => mountBoard(Chessground))
-        .catch(error => console.warn('Using static board', error));
-    }
   </script>
 
 

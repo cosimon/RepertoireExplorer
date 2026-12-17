@@ -29,8 +29,9 @@ function formatLine(fen, pv) {
   ).join(' ');
 }
 
-export function createAnalysis(update, onError, { quick = false } = {}) {
+export function createAnalysis(update, onError, { quick = false, coaching = false } = {}) {
   const worker = new Worker('./stockfish.js');
+  const variations = new Map();
   let ready = false, wanted, searching, stopping = false, latest, closed = false;
   const results = new Map();
   let timer;
@@ -52,9 +53,11 @@ export function createAnalysis(update, onError, { quick = false } = {}) {
     if (!ready || searching || results.has(wanted) || !wanted) return;
     searching = wanted;
     latest = undefined;
+    variations.clear();
     watchdog();
     worker.postMessage('position fen ' + searching);
-    worker.postMessage(quick ? 'go depth 6 nodes 1500' : 'go depth 15 movetime 3000');
+    worker.postMessage(coaching ? 'go depth 10 movetime 1500'
+      : quick ? 'go depth 6 nodes 1500' : 'go depth 15 movetime 3000');
   }
   function select(fen) {
     if (closed || wanted === fen) return;
@@ -78,7 +81,10 @@ export function createAnalysis(update, onError, { quick = false } = {}) {
   worker.onerror = worker.onmessageerror = fail;
   worker.onmessage = ({ data }) => {
     if (closed) return;
-    if (data === 'uciok') worker.postMessage('isready');
+    if (data === 'uciok') {
+      if (coaching) worker.postMessage('setoption name MultiPV value 4');
+      worker.postMessage('isready');
+    }
     if (data === 'readyok') {
       clearTimeout(timer);
       ready = true;
@@ -87,6 +93,7 @@ export function createAnalysis(update, onError, { quick = false } = {}) {
       clearTimeout(timer);
       if (!stopping) {
         if (!latest) return fail();
+        if (coaching) latest = { ...latest, choices: [...variations.values()] };
         results.set(searching, latest);
         update(latest);
       }
@@ -95,8 +102,18 @@ export function createAnalysis(update, onError, { quick = false } = {}) {
       start();
     } else if (searching && !stopping && data.startsWith('info depth ')) {
       try {
-        const result = parseInfo(searching, data, quick);
+        const result = parseInfo(searching, data, quick || coaching);
         if (result) {
+          if (coaching) {
+            const rank = Number(data.match(/ multipv (\d+)/)?.[1] ?? 1);
+            if (rank === 1) {
+              variations.clear();
+              latest = result;
+            }
+            if (latest?.depth !== result.depth) return;
+            variations.set(rank, { san: result.line.split(' ')[0], pawns: result.pawns });
+            return;
+          }
           latest = result;
           if (!quick) update(result);
         }

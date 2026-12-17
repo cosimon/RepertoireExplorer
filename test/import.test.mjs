@@ -48,6 +48,61 @@ test('both providers merge by side, with personal outcomes and legal opening pos
   assert.match(black[2].fen, /^rnbqkb1r\/pppppppp\/5n2/);
 });
 
+test('duplicate IDs count once per provider and distinct games with identical moves survive', async t => {
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.endsWith('/archives')) return Response.json({ archives: ['2026/05'] });
+    if (url.endsWith('/2026/05')) return Response.json({
+      games: ['same', 'same'].map(uuid => ({ ...chessGame, uuid })),
+    });
+    return new Response(['same', 'same', 'other'].map(id => JSON.stringify({ ...lichessGame, id })).join('\n'));
+  });
+  const input = { ccUser: 'Alice', liUser: 'alice' };
+  const records = [];
+  const result = await importGames(input, undefined, undefined, records);
+  assert.deepEqual(records.map(r => r.key), ['cc', 'li', 'li']);
+  assert.equal(result.black.nodes[0].games, 1);
+  assert.equal(result.white.nodes[0].games, 2);
+  assert.deepEqual(restoreGames({ input, records }), result);
+});
+
+test('repeat sync unions both providers, skips saved moves and keeps games outside the slider', async t => {
+  let round = 0;
+  const downloads = [];
+  const exports = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/archives')) return Response.json({ archives: ['2020/01', '2020/02'] });
+    if (url.includes('/2020/')) {
+      downloads.push(url.slice(-2));
+      const uuid = url.endsWith('/01') ? 'older' : round === 2 ? 'new' : 'shared';
+      return Response.json({ games: [{ ...chessGame, uuid }] });
+    }
+    if (url.includes('/export/_ids')) {
+      assert.equal(options.method, 'POST');
+      exports.push(options.body);
+      return Response.json({ ...lichessGame, id: 'new', winner: 'black' });
+    }
+    assert.equal(new URL(url).searchParams.get('moves'), String(round === 0));
+    return Response.json({ ...lichessGame, id: round === 2 ? 'new' : 'shared',
+      moves: round === 0 ? lichessGame.moves : undefined });
+  });
+  const input = { ccUser: 'Alice', liUser: 'alice', limits: { cc: 2, li: 1 } };
+  const initial = [], repeated = [], merged = [];
+  const first = await importGames(input, undefined, undefined, initial);
+  round++;
+  assert.deepEqual(await importGames(input, undefined, undefined, repeated, initial), first);
+  assert.deepEqual(downloads, ['02', '01', '02']);
+  assert.deepEqual(exports, []);
+  round++;
+  input.limits.cc = 1;
+  const result = await importGames(input, undefined, undefined, merged, repeated);
+  assert.deepEqual(exports, ['new']);
+  assert.deepEqual(merged.map(r => r.key + '/' + r.game.id),
+    ['cc/new', 'cc/shared', 'cc/older', 'li/new', 'li/shared']);
+  assert.equal(result.white.nodes[0].winRate, 50);
+  assert.equal(result.black.nodes[0].games, 3);
+  assert.deepEqual(restoreGames({ input, records: merged }), result);
+});
+
 test('one-sided history gives the other color an empty starting position', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json(lichessGame));
   const { black } = await importGames({ liUser: 'alice' });

@@ -7,7 +7,8 @@ test('Pages assets resolve below the repository path and the bundled worker impo
   const files = await siteFiles();
   const html = files.get('index.html');
   assert.equal(files.has('preview.js'), false);
-  for (const name of ['index.html', 'sync-worker.js']) {
+  assert.doesNotMatch(html, /id="welcome" aria-busy="true"/);
+  for (const name of ['index.html', 'sync-worker.js', 'study.js']) {
     assert.doesNotMatch(files.get(name).toString(), /preview\.js|indexedDB|localStorage|repertoire-explorer\.settings/);
   }
   assert.ok(files.get('stockfish.js').length);
@@ -34,6 +35,7 @@ test('Pages assets resolve below the repository path and the bundled worker impo
 
 test('only the preview returns accepted game records and rebuilds them offline', async () => {
   const files = await siteFiles({ preview: true });
+  assert.match(files.get('index.html'), /id="welcome" aria-busy="true"/);
   assert.match(files.get('index.html'), /src="\.\/preview\.js"/);
   assert.match(files.get('preview.js').toString(), /indexedDB/);
   const events = [];
