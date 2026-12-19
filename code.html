@@ -1443,6 +1443,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#ffffff';
     }
 
+    const treeOffsetY3D = -10;
     function projectTree(tree, width, height, camera, points = tree.points) {
       const { radius, height: baseHeight, rise } = tree;
       const cosY = Math.cos(camera.yaw), sinY = Math.sin(camera.yaw);
@@ -1461,7 +1462,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         return {
           node, scale, z: depth,
           sx: width / 2 + side * scale + camera.panX,
-          sy: height / 2 - 10 - (up * cosP + forward * sinP) * scale + camera.panY,
+          sy: height / 2 + treeOffsetY3D - (up * cosP + forward * sinP) * scale + camera.panY,
         };
       });
     }
@@ -1700,7 +1701,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     let cachedTree;
     let forceFrame = null;
     let stepsLeft = 0;
+    let revealAfterSettling = false;
     function settleBranches() {
+      revealAfterSettling = true;
       stepsLeft = 80;
       if (forceFrame === null) forceFrame = requestAnimationFrame(stepForces);
     }
@@ -1714,7 +1717,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const cooling = Math.min(1, ((stepsLeft + 1) / 40) ** 2);
         if (relaxTree(cachedTree, treeForces, cooling) < 0.02) stepsLeft = 0;
       }
-      if (!stepsLeft) state.revealSelection = true;
+      if (!stepsLeft && revealAfterSettling) state.revealSelection = true;
       if (!state.autoOrbit) draw3DTree();
       if (stepsLeft) forceFrame = requestAnimationFrame(stepForces);
     }
@@ -2163,6 +2166,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         if (!dragMoved) {
           if (Math.hypot(travelX, travelY) <= 3) return;
           dragMoved = true;
+          revealAfterSettling = false;
           if (state.autoOrbit) document.getElementById('btn-auto-orbit').click();
           // Ignore small sideways drift on a vertical drag, and vice versa.
           if (travelY > 3 * travelX) dragAxis = 'pitch';
@@ -2217,15 +2221,26 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     canvas.addEventListener('pointercancel', () => { isDragging = false; });
 
-    function zoomBy(delta) {
-      state.zoom = Math.max(0.45, Math.min(5, state.zoom + delta));
-      state.revealSelection = true;
+    function zoomBy(delta, pointer) {
+      const previous = state.zoom;
+      state.zoom = Math.max(0.45, Math.min(5, previous + delta));
+      if (pointer && state.zoom !== previous) {
+        // Scale around the pointer using the same origin as the active projection.
+        const rect = canvas.getBoundingClientRect();
+        const x = pointer.clientX - rect.left - rect.width / 2;
+        const y = pointer.clientY - rect.top - rect.height / 2 - (state.flat ? 0 : treeOffsetY3D);
+        const ratio = state.zoom / previous;
+        state.panX = x + (state.panX - x) * ratio;
+        state.panY = y + (state.panY - y) * ratio;
+      }
+      revealAfterSettling = false;
+      state.revealSelection = false;
       draw3DTree();
     }
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      zoomBy(-e.deltaY * 0.001);
+      zoomBy(-e.deltaY * 0.001, e);
     }, { passive: false });
 
     // Color tabs (White vs Black)

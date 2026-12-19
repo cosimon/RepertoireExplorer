@@ -22,7 +22,7 @@ test('inline scripts compile and literal DOM lookups have unique targets', () =>
 const boundary = app.indexOf('const canvas =');
 assert.ok(boundary > 0, 'Update the model extraction boundary after moving canvas setup');
 const model = runInNewContext(app.slice(0, boundary) + '\n' +
-  '({state, getActiveDataset, getPathToNode, getChildren, passesFilters, parseFenBoard, sampleOpenings, growTree, projectTree, layout2D, project2D, nodeRadius, repel, relaxTree})');
+  '({state, getActiveDataset, getPathToNode, getChildren, passesFilters, parseFenBoard, sampleOpenings, growTree, projectTree, treeOffsetY3D, layout2D, project2D, nodeRadius, repel, relaxTree})');
 
 function importedLines(...lines) {
   return restoreGames({
@@ -278,6 +278,33 @@ test('2D move labels stay centered, clickable across their width and legible on 
   assert.equal(labelInk('#373432'), '#ffffff');
   assert.equal(labelInk('#fde047'), '#000000');
 });
+
+for (const flat of [true, false]) {
+  test(`${flat ? '2D' : '3D'} wheel zoom holds a panned branch under the pointer`, () => {
+    const state = { ...model.state, flat, zoom: 1.2, panX: 110, panY: -80, yaw: 0.75, pitch: 0.32 };
+    const tree = flat
+      ? { columns: 3, depth2D: 4, points: [{ node: { ply: 1 }, x: 0 }] }
+      : { radius: 200, height: 400, rise: 360, points: [{ x: 80, y: 150, z: 40 }] };
+    const project = () => (flat ? model.project2D : model.projectTree)(tree, 800, 600, state)[0];
+    const { sx, sy } = project();
+    let wheel;
+    const canvas = {
+      getBoundingClientRect: () => ({ left: 100, top: 50, width: 800, height: 600 }),
+      addEventListener(type, handler) { if (type === 'wheel') wheel = handler; },
+    };
+    const context = { state, canvas, treeOffsetY3D: model.treeOffsetY3D, revealAfterSettling: true,
+      draw3DTree() { assert.equal(state.revealSelection, false); },
+    };
+    runInNewContext(app.slice(app.indexOf('function zoomBy('), app.indexOf('// Color tabs (White vs Black)')), context);
+    for (const deltaY of [-100, 100, -6000, -100, 8000, 100]) {
+      wheel({ deltaY, clientX: sx + 100, clientY: sy + 50, preventDefault() {} });
+      assert.equal(context.revealAfterSettling, false);
+      const point = project();
+      assert.ok(Math.hypot(point.sx - sx, point.sy - sy) < 1e-9);
+    }
+    assert.equal(state.zoom, 0.45);
+  });
+}
 
 test('2D places replies in separate columns on equal ply rows without perspective', () => {
   const nodes = [
